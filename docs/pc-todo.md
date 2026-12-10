@@ -8,29 +8,31 @@ Kurzfassung zum Abhaken, in dieser Reihenfolge. Details zu jedem Punkt stehen we
 
 **0) Vorbereitung**
 
-- [ ] `git checkout update-1` und `git pull` (nicht `main`), danach `rokit install`.
-- [ ] `lune run test` → alle grün.
-- [ ] `rojo serve` starten, Studio öffnen, Plugins → Rojo → **Connect**.
-- [ ] Eigene **private Test-Experience** anlegen (File → Publish to Roblox **as** → neues Spiel, privat), damit das echte Spiel unberührt bleibt. Dort Game Settings → Security → **Enable Studio Access to API Services** an (Speichern, Bestenlisten).
-- [ ] Admin ist User `372358501` (`GameConfig.admin.userIds`): mit diesem Konto in Studio anmelden, sonst fehlt das 🛠️-Panel.
+- [x] `git checkout update-1` und `git pull` (nicht `main`), danach `rokit install`.
+- [x] `lune run test` → alle grün. _(10.12.: `1371 passed, 0 failed`)_
+- [x] `rojo serve` starten, Studio öffnen, Plugins → Rojo → **Connect**.
+- [x] Eigene **private Test-Experience** anlegen (File → Publish to Roblox **as** → neues Spiel, privat), damit das echte Spiel unberührt bleibt. Dort Game Settings → Security → **Enable Studio Access to API Services** an (Speichern, Bestenlisten). _(10.12.: „Pizza Topping Simulator TEST“, privat, Place-ID `79746928731414`, Team Create an, API-Zugriff an. Achtung: Das echte Spiel öffnet Studio als Live-Bearbeitung (Team Create) – dort **nie** Rojo verbinden, sonst landet `update-1` sofort im echten Place.)_
+- [x] Admin ist User `372358501` (`GameConfig.admin.userIds`): mit diesem Konto in Studio anmelden, sonst fehlt das 🛠️-Panel. _(Studio-Konto filipocool = 372358501, Panel da)_
 
 **1) FBX-Import** (Home → Import 3D, *Rig Type* = No Rig, *Insert Using Scene Position* = aus; Namen nicht ändern)
 
-- [ ] Pets → `ReplicatedStorage.GameAssets.Models.Pets`: `assets/models/pets/` MozzarellaGhost, ScarecrowRaven, TreasureOctopus, AuroraWolf, ObsidianDragon, GingerbreadGolem, BlackHoleCat (Geheim-Pets, #81), CalendarFox (#101), MerchantCamel (#107).
-- [ ] Welten → Ordner `ReplicatedStorage.GameAssets.Models.Worlds` anlegen, dann je **eine Datei pro Welt** aus `assets/models/worlds/`: Atlantis, JungleTemple, DesertPyramids, HauntedCastle, DinoAge, CrystalCave, CloudCity, PizzaParadise. Jede muss **11 Kinder** haben: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.Atlantis:GetChildren())` → 11 (für jede Welt).
-- [ ] Wenn Studio flach importiert (nur MeshParts statt 11 Models): hier notieren.
-- [ ] Ort speichern (Ctrl+S), damit die Importe bleiben.
+- [x] Pets → `ReplicatedStorage.GameAssets.Models.Pets`: `assets/models/pets/` MozzarellaGhost, ScarecrowRaven, TreasureOctopus, AuroraWolf, ObsidianDragon, GingerbreadGolem, BlackHoleCat (Geheim-Pets, #81), CalendarFox (#101), MerchantCamel (#107). _(10.12.: alle 9 als Model, Pets-Ordner hat jetzt 79)_
+- [x] Welten → Ordner `ReplicatedStorage.GameAssets.Models.Worlds` anlegen, dann je **eine Datei pro Welt** aus `assets/models/worlds/`: Atlantis, JungleTemple, DesertPyramids, HauntedCastle, DinoAge, CrystalCave, CloudCity, PizzaParadise. Jede muss **11 Kinder** haben: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.Atlantis:GetChildren())` → 11 (für jede Welt). _(10.12.: alle 8 mit 11 Kinder-Models. Alle 8 auf einmal in der Warteschlange schlugen fehl mit `PublishService AssetUpload failed. Info: single part asset create call failed HTTP StatusCode: -1, Message:` (Mesh `Pet_FFFFFF.002`); **einzeln** importiert ging jede Welt.)_
+- [x] Wenn Studio flach importiert (nur MeshParts statt 11 Models): hier notieren. _(nicht flach)_
+- [x] Ort speichern (Ctrl+S), damit die Importe bleiben. _(gespeichert in der Test-Experience)_
 
 **2) Sound-IDs**
 
-- [ ] Alle leeren `id = ""` in `src/shared/SoundList.luau` füllen (Suchbegriffe stehen dort bei `search`; Toolbox → Audio, Creator „Roblox“). Liste: Abschnitt „#112 → Sound-IDs suchen“ unten. Danach `lune run test`.
+- [x] Alle leeren `id = ""` in `src/shared/SoundList.luau` füllen (Suchbegriffe stehen dort bei `search`; Toolbox → Audio, Creator „Roblox“). Liste: Abschnitt „#112 → Sound-IDs suchen“ unten. Danach `lune run test`. _(10.12.: alle 18 gefüllt, auch `Thunder` (Thunder Distant Boom Thud Rapid Hits 15, 9120018050). Quelle wie die bisherigen IDs: Roblox-lizenzierte Konten „ProSoundEffects“ (Effekte) und „APMOfficial“ (Musik); nach Titel und Länge gewählt, **nicht angehört** – beim Test in 4)/5) anhören und bei Bedarf tauschen. Tests: `1371 passed, 0 failed`.)_
 
 **3) Smoke-Test** (Play als neuer Spieler)
 
-- [ ] Spielstand leeren (Bearbeitungsmodus, Command Bar, siehe #73) → **Play**: Ladebildschirm mit Pizza und Tipps, danach 0 Münzen, Welt 1, Tutorial 1/4.
-- [ ] Tutorial komplett durchspielen.
-- [ ] Output beim Start und nach 2 Minuten: **keine roten Fehler**, keine `[Save]`-Warnung (gelbe `[Badges]`-Warnungen in Studio sind ok).
-- [ ] Stop → erneut Play (Rejoin): Münzen, Pets, Einstellungen sind noch da.
+- [x] Spielstand leeren (Bearbeitungsmodus, Command Bar, siehe #73) → **Play**: Ladebildschirm mit Pizza und Tipps, danach 0 Münzen, Welt 1, Tutorial 1/4. _(0 Münzen, 0 Gems, Welt 1, „Tutorial – Schritt 1/4“. Ladebildschirm nur kurz als Himmel gesehen, Pizza/Tipps nicht bestätigt.)_
+- [x] Tutorial komplett durchspielen. _(Schritte 1–4 durch, danach Login-Kalender. Mit Command-Bar-Teleports zu Feld, Ofen, Shop, Ei und 200 Admin-Münzen.)_
+  - **Fehler?** In der Ei-Vorschau reagierte der Knopf „1 öffnen – 25 Münzen“ dreimal nicht auf Mausklicks (kein Münzabzug, keine Meldung), obwohl andere Knöpfe (Shop-Kauf, Auto-Sammeln, Admin „Los“) normal gingen. Abstand zum Ei 5,4 (< 14). Direkt `Net.event("OpenEgg"):FireServer("GardenEgg", 1)` aus der Client-Command-Bar klappte (197 → 172 Münzen, Pet da, Tutorial fertig) – der Server ist also ok, es hängt am Knopf bzw. Klick. `GetGuiObjectsAtPosition` am Knopf: `OpenOne` erst an Stelle 15, darüber 14 `menuArea`-Frames anderer Menüs (alle `Active = false`) und `WheelMenu.Flash` (ZIndex 10). Bitte mit echter Maus gegenprüfen.
+  - Klein: Der 🛠️-Knopf oben rechts liegt halb unter der Roblox-Spielerliste (filipocool); Klick darauf öffnete das Panel nicht, F2 schon.
+- [x] Output beim Start und nach 2 Minuten: **keine roten Fehler**, keine `[Save]`-Warnung (gelbe `[Badges]`-Warnungen in Studio sind ok). _(nach ~6 min: keine roten Fehler aus dem Spiel, keine `[Save]`-/`[Badges]`-Warnung; nur die bekannte Vorlagen-Warnung Asset 203785492)_
+- [x] Stop → erneut Play (Rejoin): Münzen, Pets, Einstellungen sind noch da. _(172 Münzen, Pizza 0/3 (Upgrade), 1 Pet, Auto-Sammeln AN, Tutorial bleibt fertig)_
 
 **4) Kernschleife und Systeme** (mit dem 🛠️-Admin-Panel)
 
@@ -2325,23 +2327,23 @@ So geht's: Studio → **View → Toolbox → Creator Store → Audio** (Musik: T
 
 | Schlüssel | Wann | Art | Suchbegriffe | Gewählt (Name, ID) |
 |---|---|---|---|---|
-| `Merge` | Pets verschmolzen (Pet-Menü) | kurz, Power-up | *power up*, *level up*, *fusion*, *magic whoosh*, *upgrade* | |
-| `Shiny` | Shiny-Pet geschlüpft (Ei-Animation) | kurz, Glitzern | *sparkle*, *twinkle*, *magic chime*, *shine*, *star* | |
-| `Secret` | Geheim-Pet geschlüpft (Animation + Banner) | länger, magische Enthüllung | *magic reveal*, *mystery*, *epic reveal*, *choir*, *legendary* | |
-| `QuestDone` | Quest geschafft (Toast, Quest-Menü) | kurz, Erfolg | *quest complete*, *success*, *achievement*, *level complete*, *ding* | |
-| `WheelTick` | Glücksrad: jedes Feld am Zeiger | sehr kurz (< 0,1 s), Klick | *click*, *tick*, *wheel tick*, *ratchet*, *clack* | |
-| `WheelWin` | Glücksrad bleibt stehen | kurz, Gewinn-Jingle | *win*, *prize*, *reward jingle*, *success*, *slot win* | |
-| `PetLevelUp` | Pet erreicht neues Level (Toast) | kurz, „Ding“ | *level up*, *ding*, *achievement*, *power up chime*, *success* | |
-| `GoldenTopping` | Goldener Belag eingesammelt | kurz, reicher als Gem | *magic shimmer*, *golden sparkle*, *treasure*, *shine*, *glitter chime* | |
-| `Badge` | Badge erhalten (Abspielen kommt mit #103) | kurz, Fanfare | *achievement*, *unlock*, *badge*, *trophy*, *success fanfare* | |
-| `Music_Atlantis` | Musik Welt 8 | Schleife, ruhig-verträumt | *underwater*, *ocean*, *aquatic*, *harp*, *dreamy* | |
-| `Music_JungleTemple` | Musik Welt 9 | Schleife, Abenteuer leicht | *jungle*, *tropical*, *adventure*, *drums*, *marimba* | |
-| `Music_DesertPyramids` | Musik Welt 10 | Schleife, warm, orientalisch | *desert*, *egypt*, *arabian*, *oud*, *adventure* | |
-| `Music_HauntedCastle` | Musik Welt 11 | Schleife, verspielt-gruselig | *spooky*, *halloween*, *playful*, *harpsichord*, *pizzicato* | |
-| `Music_DinoAge` | Musik Welt 12 (geplant) | Schleife, Urzeit-Abenteuer | *prehistoric*, *dinosaur*, *tribal drums*, *adventure*, *jungle* | |
-| `Music_CrystalCave` | Musik Welt 13 (geplant) | Schleife, glitzernd-magisch | *crystal*, *cave*, *glockenspiel*, *magical*, *chimes* | |
-| `Music_CloudCity` | Musik Welt 14 (geplant) | Schleife, luftig-verträumt | *sky*, *dreamy*, *airy*, *flute*, *light ambient* | |
-| `Music_PizzaParadise` | Musik Welt 15 Pizza-Paradies (#89) | Schleife, fröhlich-italienisch | *italian*, *mandolin*, *happy*, *festive*, *tarantella* | |
+| `Merge` | Pets verschmolzen (Pet-Menü) | kurz, Power-up | *power up*, *level up*, *fusion*, *magic whoosh*, *upgrade* | Phasey Synth Power Up High Pitched Rise 2, 9117297453 |
+| `Shiny` | Shiny-Pet geschlüpft (Ei-Animation) | kurz, Glitzern | *sparkle*, *twinkle*, *magic chime*, *shine*, *star* | Synth Sparkle Tone High Pitch Bell Tone Ding, 9126073001 |
+| `Secret` | Geheim-Pet geschlüpft (Animation + Banner) | länger, magische Enthüllung | *magic reveal*, *mystery*, *epic reveal*, *choir*, *legendary* | Magic Transformation 5, 9116425770 |
+| `QuestDone` | Quest geschafft (Toast, Quest-Menü) | kurz, Erfolg | *quest complete*, *success*, *achievement*, *level complete*, *ding* | Door Chime Various Two Three Note Melodies 1, 9125492333 |
+| `WheelTick` | Glücksrad: jedes Feld am Zeiger | sehr kurz (< 0,1 s), Klick | *click*, *tick*, *wheel tick*, *ratchet*, *clack* | Switch Click On Or Off Toggle Button 2, 9119717523 |
+| `WheelWin` | Glücksrad bleibt stehen | kurz, Gewinn-Jingle | *win*, *prize*, *reward jingle*, *success*, *slot win* | Slot Machine 17, 9119218533 |
+| `PetLevelUp` | Pet erreicht neues Level (Toast) | kurz, „Ding“ | *level up*, *ding*, *achievement*, *power up chime*, *success* | Power Up Sweeteners 17, 9117886786 |
+| `GoldenTopping` | Goldener Belag eingesammelt | kurz, reicher als Gem | *magic shimmer*, *golden sparkle*, *treasure*, *shine*, *glitter chime* | Magic Tone Falling Shimmer Flanged 3, 9116418035 |
+| `Badge` | Badge erhalten (Abspielen kommt mit #103) | kurz, Fanfare | *achievement*, *unlock*, *badge*, *trophy*, *success fanfare* | Kazoo Fanfare 9, 9114898840 |
+| `Music_Atlantis` | Musik Welt 8 | Schleife, ruhig-verträumt | *underwater*, *ocean*, *aquatic*, *harp*, *dreamy* | Underwater Life, 1840447016 |
+| `Music_JungleTemple` | Musik Welt 9 | Schleife, Abenteuer leicht | *jungle*, *tropical*, *adventure*, *drums*, *marimba* | Jungle Adventure, 1835780881 |
+| `Music_DesertPyramids` | Musik Welt 10 | Schleife, warm, orientalisch | *desert*, *egypt*, *arabian*, *oud*, *adventure* | Middle Eastern Desert, 1839358414 |
+| `Music_HauntedCastle` | Musik Welt 11 | Schleife, verspielt-gruselig | *spooky*, *halloween*, *playful*, *harpsichord*, *pizzicato* | Spooky Kooky D, 1847313950 |
+| `Music_DinoAge` | Musik Welt 12 (geplant) | Schleife, Urzeit-Abenteuer | *prehistoric*, *dinosaur*, *tribal drums*, *adventure*, *jungle* | Prehistoric (A), 1840422726 |
+| `Music_CrystalCave` | Musik Welt 13 (geplant) | Schleife, glitzernd-magisch | *crystal*, *cave*, *glockenspiel*, *magical*, *chimes* | Crystal Cave, 1847608911 |
+| `Music_CloudCity` | Musik Welt 14 (geplant) | Schleife, luftig-verträumt | *sky*, *dreamy*, *airy*, *flute*, *light ambient* | Aerial And Dreamy (Alt), 1836077667 |
+| `Music_PizzaParadise` | Musik Welt 15 Pizza-Paradies (#89) | Schleife, fröhlich-italienisch | *italian*, *mandolin*, *happy*, *festive*, *tarantella* | Tarantella Napoletana A, 1845878062 |
 
 Musik nicht doppelt vergeben (jede Welt eigene Musik), Lautstärke steht schon (Musik 0,25).
 
