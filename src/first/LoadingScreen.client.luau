@@ -34,6 +34,7 @@ local player = Players.LocalPlayer
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared", SHARED_TIMEOUT)
 if sharedFolder == nil then
+	warn("[LoadingScreen] ReplicatedStorage.Shared did not arrive, keeping the Roblox loading screen")
 	return
 end
 
@@ -59,6 +60,9 @@ local features = modules.Features.new(GameConfig.features)
 if not features.enabled("loadingScreen") then
 	return
 end
+-- Studio only: one line each when the screen appears and goes, so a test can tell
+-- "not shown" from "shown too briefly to see" (big test #116).
+local studioLog = RunService:IsStudio()
 
 local timing = GameConfig.loadingScreen
 
@@ -355,6 +359,9 @@ ReplicatedFirst:RemoveDefaultLoadingScreen()
 -- Loop ----------------------------------------------------------------------------------
 
 local started = os.clock()
+if studioLog then
+	print("[LoadingScreen] shown")
+end
 local skipped = false
 local shownTip = 0
 local hiding = false
@@ -390,6 +397,15 @@ local function finish()
 		return
 	end
 	hiding = true
+	if studioLog then
+		print(
+			string.format(
+				"[LoadingScreen] hidden after %.1f s (loaded=%s)",
+				os.clock() - started,
+				tostring(game:IsLoaded())
+			)
+		)
+	end
 	stepConnection:Disconnect()
 	cameraChanged:Disconnect()
 	if cameraConnection then

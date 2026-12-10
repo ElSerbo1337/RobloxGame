@@ -28,10 +28,11 @@ Kurzfassung zum Abhaken, in dieser Reihenfolge. Details zu jedem Punkt stehen we
 **3) Smoke-Test** (Play als neuer Spieler)
 
 - [x] Spielstand leeren (Bearbeitungsmodus, Command Bar, siehe #73) → **Play**: Ladebildschirm mit Pizza und Tipps, danach 0 Münzen, Welt 1, Tutorial 1/4. _(0 Münzen, 0 Gems, Welt 1, „Tutorial – Schritt 1/4“. Ladebildschirm nur kurz als Himmel gesehen, Pizza/Tipps nicht bestätigt.)_
+  - Runde 2 (#117): Output beim Start lesen – `[LoadingScreen] shown` und `[LoadingScreen] hidden after X s` (nur in Studio). Fehlt `shown`, steht dort eine `[LoadingScreen]`-Warnung mit dem Grund. Wird er gezeigt (≥ 2,5 s), ist es kein Fehler, nur der Screenshot kam zu spät.
 - [x] Tutorial komplett durchspielen. _(Schritte 1–4 durch, danach Login-Kalender. Mit Command-Bar-Teleports zu Feld, Ofen, Shop, Ei und 200 Admin-Münzen.)_
   - **Fehler?** In der Ei-Vorschau reagierte der Knopf „1 öffnen – 25 Münzen“ dreimal nicht auf Mausklicks (kein Münzabzug, keine Meldung), obwohl andere Knöpfe (Shop-Kauf, Auto-Sammeln, Admin „Los“) normal gingen. Abstand zum Ei 5,4 (< 14). Direkt `Net.event("OpenEgg"):FireServer("GardenEgg", 1)` aus der Client-Command-Bar klappte (197 → 172 Münzen, Pet da, Tutorial fertig) – der Server ist also ok, es hängt am Knopf bzw. Klick. `GetGuiObjectsAtPosition` am Knopf: `OpenOne` erst an Stelle 15, darüber 14 `menuArea`-Frames anderer Menüs (alle `Active = false`) und `WheelMenu.Flash` (ZIndex 10). Bitte mit echter Maus gegenprüfen.
   - Nachuntersuchung 10.12.: wahrscheinlich **kein Spielfehler**, sondern eine Grenze der Bildschirmsteuerung. Mit Debug-Listenern (`UserInputService.InputBegan` + `OpenOne.Activated/MouseButton1Down/InputBegan`) kamen die Klicks auf den Knopf gar nicht im Spiel an, nicht einmal als `InputBegan` mit `gameProcessed`. Auch Klicks auf freie 3D-Stellen gingen sporadisch verloren, oft für eine Weile nach einem erfolgreichen Klick, sogar an Stellen, die vorher funktioniert hatten. Auto-Sammeln reagierte im selben Test. Die `menuArea`-Frames darüber sind `Active = false` und blockieren nichts, der Code von `EggPreview`/`UiKit.button` ist unauffällig. Offen: einmal mit echter Maus auf „1 öffnen“ klicken – geht es, Punkt streichen.
-  - Klein: Der 🛠️-Knopf oben rechts liegt halb unter der Roblox-Spielerliste (filipocool); Klick darauf öffnete das Panel nicht, F2 schon.
+  - Klein: Der 🛠️-Knopf oben rechts liegt halb unter der Roblox-Spielerliste (filipocool); Klick darauf öffnete das Panel nicht, F2 schon. _(behoben in #117: Knopf sitzt jetzt in der Roblox-Topbar, rechts im freien Bereich – in Runde 2 prüfen)_
 - [x] Output beim Start und nach 2 Minuten: **keine roten Fehler**, keine `[Save]`-Warnung (gelbe `[Badges]`-Warnungen in Studio sind ok). _(nach ~6 min: keine roten Fehler aus dem Spiel, keine `[Save]`-/`[Badges]`-Warnung; nur die bekannte Vorlagen-Warnung Asset 203785492)_
 - [x] Stop → erneut Play (Rejoin): Münzen, Pets, Einstellungen sind noch da. _(172 Münzen, Pizza 0/3 (Upgrade), 1 Pet, Auto-Sammeln AN, Tutorial bleibt fertig)_
 
@@ -47,7 +48,7 @@ Kurzfassung zum Abhaken, in dieser Reihenfolge. Details zu jedem Punkt stehen we
 
 - [ ] Welten 1–7: neue Deko (#104), Tag/Nacht und Wetter (Admin: **Wetter jetzt starten**).
 - [ ] Welten 8–15 (Atlantis bis Pizza-Paradies): Tor-Preis und Rebirth-Grenze, Insel und Wahrzeichen, Beläge, Ei mit Geheim-Pet, Shop, Wetter, Kamerafahrt beim ersten Besuch.
-- [ ] Geheime Truhen in Welt 3, 6, 9, 12, 15 finden (10 Gems, einmal pro Tag).
+- [ ] Geheime Truhen in Welt 3, 6, 9, 12, 15 finden (5 Gems, einmal pro Tag – seit dem Balancing #108).
 - [ ] Welten-Menü (Karten, 3D-Vorschau) und Portal-Teleport in jede Welt.
 - [ ] Grafik **Niedrig**: weniger Deko/Partikel, Bildrate ok.
 

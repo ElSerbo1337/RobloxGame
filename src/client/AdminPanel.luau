@@ -1,13 +1,14 @@
 --!strict
 -- Admin panel on the client (#74, feature "adminPanel"): a test tool only for
 -- GameConfig.admin.userIds. Everyone else gets no UI at all (and the server refuses
--- their requests anyway). A small 🛠️ button top right (and F2) opens its own window;
+-- their requests anyway). A small 🛠️ button in the Roblox top bar (and F2) opens its own window;
 -- it is not one of the game menus, so it stays open next to them.
 -- The window is built from AdminActions.list(): one row per action with its
 -- parameters (number box, or ◀ value ▶ for choices) and a "Los" button that only sends
 -- the wish AdminRun; the server checks and answers AdminResult (shown as status line).
 -- New actions are entries in Shared.AdminActions; this file needs no change.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -152,12 +153,34 @@ function AdminPanel.start()
 	gui.DisplayOrder = 20
 	UiKit.autoScale(gui)
 
-	-- Dev tool, not part of the HUD grid: small button in the free top-right corner.
-	local openButton = UiKit.button(gui, Lang.t("admin.open"), UiKit.DARK)
+	-- Dev tool, not part of the HUD grid. The top-right corner is covered by the Roblox
+	-- player list (big test #116), so the button sits in the Roblox top bar itself, at
+	-- the right end of the free area Roblox reports (GuiService.TopbarInset), in its own
+	-- unscaled ScreenGui that ignores the inset. Without a top bar: top centre. F2 too.
+	local buttonGui = Instance.new("ScreenGui")
+	buttonGui.Name = "AdminButtonGui"
+	buttonGui.ResetOnSpawn = false
+	buttonGui.DisplayOrder = 20
+	buttonGui.IgnoreGuiInset = true
+	buttonGui.ScreenInsets = Enum.ScreenInsets.None
+	buttonGui.AutoLocalize = false
+	local openButton = UiKit.button(buttonGui, Lang.t("admin.open"), UiKit.DARK)
 	openButton.Name = "AdminButton"
-	openButton.AnchorPoint = Vector2.new(1, 0)
-	openButton.Position = UDim2.new(1, -12, 0, 12)
-	openButton.Size = UDim2.fromOffset(UiKit.MIN_TOUCH, UiKit.MIN_TOUCH)
+	local function placeOpenButton()
+		local inset = GuiService.TopbarInset
+		local side = math.clamp(inset.Height - 8, 32, UiKit.MIN_TOUCH)
+		openButton.Size = UDim2.fromOffset(side, side)
+		if inset.Width > side + 8 then
+			openButton.AnchorPoint = Vector2.new(1, 0.5)
+			openButton.Position = UDim2.fromOffset(inset.Max.X - 4, inset.Min.Y + inset.Height / 2)
+		else
+			openButton.AnchorPoint = Vector2.new(0.5, 0)
+			openButton.Position = UDim2.new(0.5, 0, 0, 8)
+		end
+	end
+	placeOpenButton()
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeOpenButton)
+	buttonGui.Parent = player:WaitForChild("PlayerGui")
 
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
