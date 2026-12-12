@@ -59,10 +59,12 @@ _12.12.: Funktionen aller 15 Welten über die Command Bar geprüft, keine roten 
 
 **6) Menüs und HUD am Handy-Emulator** (Test → Device: ein Handy quer, ein Tablet)
 
-- [ ] Seitenleiste mit „Mehr“ (⋯): alle Kacheln erreichbar, rote Punkte stimmen.
-- [ ] Jedes Menü einmal öffnen: nichts ragt aus dem Bild, Scrollen klappt, nur ein Menü gleichzeitig.
-- [ ] HUD: Boni-Pillen (Tränke, Wetter, Freunde), Auftrag, Ei-Vorschau, 🛠️-Knopf, Geheim-Banner überlappen nicht und liegen nicht auf Joystick/Sprungknopf.
-- [ ] Sprache Englisch (Workspace-Attribut `Language` = `en`): keine Texte wie `notify.…` oder abgeschnittene Zeilen.
+_12.12. per Skript gemessen (Positionen, `TextFits`, Überlappungen) auf iPhone XR quer (801×413), iPhone 16 quer (733×391) und iPad 10. Gen. (1179×819); keine Spielfehler im Output. Offen ist nur, was echtes Antippen braucht (Klicks ins Emulator-Bild kommen bei mir nicht an)._
+
+- [ ] Seitenleiste mit „Mehr“ (⋯): alle Kacheln erreichbar, rote Punkte stimmen. _(Handy: 12 Kacheln, sichtbar Mehr, Pets, Tränke, Geschenke, die übrigen 8 hinter „Mehr“; versteckt mit Neuem: Glücksrad, Quests, Index → „Mehr“ hat den roten Punkt, passt. Tablet: alle 12 Kacheln sichtbar, ohne „Mehr“. Nichts ragt aus dem Bild. **Offen:** „Mehr“ antippen – das Fenster entsteht erst beim ersten Tippen.)_
+- [ ] Jedes Menü einmal öffnen: nichts ragt aus dem Bild, Scrollen klappt, nur ein Menü gleichzeitig. _(Alle 16 Menüs auf Handy und Tablet, Deutsch und Englisch: nichts ragt heraus, kein Text abgeschnitten; Tränke und Was-ist-neu scrollen am Handy. **Offen:** echtes Wischen und „nur ein Menü gleichzeitig“ per Antippen.)_
+- [x] HUD: Boni-Pillen (Tränke, Wetter, Freunde), Auftrag, Ei-Vorschau, 🛠️-Knopf, Geheim-Banner überlappen nicht und liegen nicht auf Joystick/Sprungknopf. _(Keine Überlappung mit Sprungknopf oder Joystick-Bild. Gemeldet werden nur Überschneidungen mit der unsichtbaren Fläche des dynamischen Joysticks, die die halbe linke Bildschirmseite abdeckt: Seitenkacheln und Auto-Sammeln. Das war vorher schon so. **Fehler gefunden und behoben:** Die Freunde-Pille zeigte am Handy nur „👥 3 Freunde: +30 % M…“, weil der Text umbrach und die zweite Zeile unter der Pille verschwand. Jetzt bleibt er einzeilig (`BonusPills.luau`, `TextWrapped = false`), und der volle Text „+30 % Münzen“ passt auf Handy und Tablet.)_
+- [x] Sprache Englisch (Workspace-Attribut `Language` = `en`): keine Texte wie `notify.…` oder abgeschnittene Zeilen. _(Attribut vor Play gesetzt, die Sprache wird nur beim Beitritt gelesen. HUD und alle 16 Menüs auf iPad und iPhone 16: 0 rohe Schlüssel, 0 deutsche Reste, 0 abgeschnittene Texte. Attribut danach wieder entfernt.)_
 
 **7) Badges**
 

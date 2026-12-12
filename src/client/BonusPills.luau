@@ -48,6 +48,9 @@ function BonusPills.pill(id: string, order: number, color: Color3): TextLabel
 	label.BackgroundColor3 = color
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.TextScaled = false
+	-- One line: with wrapping on, AutomaticSize stops at the column width and the rest of
+	-- the text ("Münzen", the weather's time left) disappeared below the pill (big test #116).
+	label.TextWrapped = false
 	label.TextSize = 22
 	UiKit.corner(label, 19)
 	UiKit.stroke(label)
