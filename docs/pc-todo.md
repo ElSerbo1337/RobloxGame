@@ -75,7 +75,7 @@ _12.12. per Skript gemessen (Positionen, `TextFits`, Überlappungen) auf iPhone 
 
 **7) Badges**
 
-- [ ] Die 16 Badges aus `docs/store/badges.md` im Creator Hub anlegen (im **echten** Spiel) und die IDs in `GameConfig.badges` (`badgeId`) eintragen, committen.
+- [ ] Die 16 Badges aus `docs/store/badges.md` im Creator Hub anlegen (im **echten** Spiel) und die IDs in `GameConfig.badges` (`badgeId`) eintragen, committen. _(12.12.: **für den Release übersprungen** (deine Entscheidung). Kein Blocker: Badges mit `badgeId = 0` werden still übersprungen und nachträglich vergeben, sobald die ID eingetragen ist.)_
 
 **8) Spielseite und Freigabe**
 
@@ -87,6 +87,7 @@ _12.12. per Skript gemessen (Positionen, `TextFits`, Überlappungen) auf iPhone 
 
 - [ ] `update-1` nach `main` mergen (Pull Request), `git pull` auf `main`.
 - [ ] Studio mit Rojo auf `main` verbinden, im **echten** Spiel File → Publish to Roblox.
+  - **Achtung Importe:** Die FBX-Modelle aus 1) (9 Pets, 8 Welten unter `ReplicatedStorage.GameAssets`) liegen bisher nur im Place der **Test-Experience**, weil Rojo sie nicht verwaltet. Fehlen sie im echten Place, laufen die neuen Pets unsichtbar und die Welten 8–15 haben keine Wahrzeichen. Zwei Wege: (a) den Test-Place öffnen, Rojo auf `main` verbinden und **File → Publish to Roblox As → bestehendes Spiel „Pizza Topping Simulator“** wählen. Danach **im echten Spiel** unter Security den API-Zugriff prüfen. Oder (b) im Test-Place `GameAssets.Models.Pets` und `…Worlds` per Rechtsklick → *Save to File* als `.rbxm` speichern und im echten Place einfügen. Vorher im echten Place prüfen: `print(#game.ReplicatedStorage.GameAssets.Models.Pets:GetChildren())` → 79.
 - [ ] Nach dem Publish einmal live joinen: Start ohne Fehler (Developer Console F9), Speichern klappt.
 
 - [x] Rojo-Verbindung testen: Play drücken, im Output müssen `[RobloxGame] Server gestartet` und `[RobloxGame] Client gestartet` stehen.
@@ -146,7 +147,7 @@ Was vor dem Öffentlich-Stellen noch fehlt, in Kurzform und mit aktuellen Werten
 **Spielseite / Veröffentlichen**
 
 - [ ] Icon (512 × 512) und 3 Thumbnails (1920 × 1080) aus `docs/store/` hochladen: Creator Hub → Experience → Places/Thumbnails bzw. Basic Settings → Icon. Details: #61
-- [ ] Name „Pizza Topping Simulator“ und Beschreibung (Sammeln, Verkaufen, 7 Inseln, Eier und Pets, Rebirth) eintragen, Genre und Geräte (Computer, Handy, Tablet) wählen.
+- [ ] Name „Pizza Topping Simulator“ und Beschreibung (Text de/en aus `docs/store/mega-update.md`, 15 Inseln) eintragen, Genre und Geräte (Computer, Handy, Tablet) wählen.
 - [ ] Altersfreigabe-Fragebogen (Experience Questionnaire / Maturity) ausfüllen, passend zum Stand beim Veröffentlichen: Standard-Roblox-Chat, keine Gewalt; Robux-Käufe nur angeben, wenn sie dann schon eingebaut sind (Version 1 hat keine Game Passes oder Developer Products). Kommen In-Game-Käufe später dazu: Fragebogen erneut ausfüllen und die Kauf-Tests (Studio-Testkäufe, Gutschrift nur über den Server, kein doppeltes Gutschreiben nach Rejoin) vor dem Update abhaken.
 - [ ] Spieleranzahl pro Server festlegen (Places → Server Size, Vorschlag 10–12), danach mit 2 Spielern den Server-Wechsel prüfen. Details: #34
 - [ ] Letzter Durchlauf im veröffentlichten Spiel (nicht Studio): neuer Spieler mit Tutorial, Speichern, Bestenlisten mit echtem Namen. Details: #17, #38

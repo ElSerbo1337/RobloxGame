@@ -2401,7 +2401,6 @@ local GameConfig = {
 					{ terrace = 2, model = "DeadTree", width = 6, at = { 5, -4 }, yaw = 120 },
 				},
 				cracks = { { -78, -30, 12, 20 }, { 80, -40, 12, -15 }, { 18, -90, 12, 80 }, { -70, 20, 10, -25 } },
-				cracks = { { -78, -30, 12, 20 }, { 80, -40, 12, -15 }, { 18, -90, 12, 80 }, { -70, 20, 10, -25 } },
 				-- #104: basalt pillar clusters, lava sparks and a bit of ash smoke.
 				deco = {
 					budget = 300,
