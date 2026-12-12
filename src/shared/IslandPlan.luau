@@ -1226,6 +1226,12 @@ function IslandPlan.new(config: any, worlds: { any }, eventWorlds: { any }?): Pl
 			parts,
 			disc(v(at[1], baseY + 6.4, at[3]), 11, 0.8, { name = "PedestalTop", color = stone, role = "Landmark" })
 		)
+		-- Column from the pedestal top (6.8) up under the pizza's centre (13), so the pizza
+		-- rests on it instead of floating (#118, same fix as the world 15 statue).
+		table.insert(
+			parts,
+			disc(v(at[1], baseY + 9.7, at[3]), 3, 5.8, { name = "PizzaColumn", color = stone, role = "Landmark" })
+		)
 		-- Disc tilted 25 degrees around Z (towards +X, the main path from the left terrace).
 		local tilt = math.rad(25) * (if at[1] < 0 then -1 else 1)
 		local c, s = math.cos(tilt), math.sin(tilt)

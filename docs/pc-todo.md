@@ -61,7 +61,7 @@ _12.12.: Funktionen aller 15 Welten über die Command Bar geprüft, keine roten 
 
 - [ ] Große Zahlen überall kurz („1,5 Mio“ / „1.5M“): Tore, Shop, Rebirth-Menü, Welten-Menü, Ei-Schilder, Bestenlisten, Profil. Stellen mit noch langen Zahlen hier notieren.
 - [ ] Geheim-Pets (z. B. Mozzarella-Geist) leuchten nur noch dezent, Gold-Pets pulsieren schwächer.
-- [ ] Pizza-Paradies: Die goldene Pizza sitzt auf der Säule (kein Spalt mehr).
+- [ ] Pizza-Paradies: Die goldene Pizza sitzt auf der Säule (kein Spalt mehr). Ebenso die Riesen-Pizza in Welt 1 (Pizzeria-Garten), die neu eine Steinsäule hat. Vorher `git pull` auf `update-1` und Rojo neu verbinden, sonst ist noch der alte Stand zu sehen.
 - [ ] Geschenke und Glücksrad: kein Wackeln, kein Hinweistext, nur der rote Punkt, wenn etwas bereit ist.
 
 **6) Menüs und HUD am Handy-Emulator** (Test → Device: ein Handy quer, ein Tablet)
