@@ -2661,7 +2661,10 @@ function IslandPlan.new(config: any, worlds: { any }, eventWorlds: { any }?): Pl
 		end
 		table.insert(parts, disc(p3(0, 1.5, 0), 15, 3, { name = "StatuePedestal", color = stone, role = "Landmark" }))
 		table.insert(parts, disc(p3(0, 3.5, 0), 11.5, 1, { name = "StatueStep", color = gold, role = "Landmark" }))
-		table.insert(parts, disc(p3(0, 9, 0), 3.2, 10, { name = "StatueColumn", color = gold, role = "Landmark" }))
+		-- The column reaches up to the pizza's hub (21) so the pizza sits on it instead of
+		-- floating above (#118); a wider cap under the hub carries the tilted pizza.
+		table.insert(parts, disc(p3(0, 12.2, 0), 3.2, 16.4, { name = "StatueColumn", color = gold, role = "Landmark" }))
+		table.insert(parts, disc(p3(0, 20, 0), 5.5, 1.2, { name = "StatueCap", color = gold, role = "Landmark" }))
 		-- The pizza, tilted 35 degrees around Z towards the middle of the island.
 		local tilt = math.rad(35) * -towards
 		local c, s = math.cos(tilt), math.sin(tilt)

@@ -57,6 +57,13 @@ _12.12.: Funktionen aller 15 Welten über die Command Bar geprüft, keine roten 
 - [ ] Welten-Menü (Karten, 3D-Vorschau) und Portal-Teleport in jede Welt. _(Funktion ok: Welten-Liste als Vorschau mit 15 Einträgen; Portal-Teleport in alle 15 Welten bestätigt. Offen: Karten und 3D-Vorschau ansehen.)_
 - [ ] Grafik **Niedrig**: weniger Deko/Partikel, Bildrate ok. _(nicht getestet – Sichtprüfung)_
 
+**5b) Verbesserungen #118 ansehen** (in deiner Sichtprüfung mit erledigen)
+
+- [ ] Große Zahlen überall kurz („1,5 Mio“ / „1.5M“): Tore, Shop, Rebirth-Menü, Welten-Menü, Ei-Schilder, Bestenlisten, Profil. Stellen mit noch langen Zahlen hier notieren.
+- [ ] Geheim-Pets (z. B. Mozzarella-Geist) leuchten nur noch dezent, Gold-Pets pulsieren schwächer.
+- [ ] Pizza-Paradies: Die goldene Pizza sitzt auf der Säule (kein Spalt mehr).
+- [ ] Geschenke und Glücksrad: kein Wackeln, kein Hinweistext, nur der rote Punkt, wenn etwas bereit ist.
+
 **6) Menüs und HUD am Handy-Emulator** (Test → Device: ein Handy quer, ein Tablet)
 
 _12.12. per Skript gemessen (Positionen, `TextFits`, Überlappungen) auf iPhone XR quer (801×413), iPhone 16 quer (733×391) und iPad 10. Gen. (1179×819); keine Spielfehler im Output. Offen ist nur, was echtes Antippen braucht (Klicks ins Emulator-Bild kommen bei mir nicht an)._

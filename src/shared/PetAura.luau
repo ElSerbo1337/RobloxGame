@@ -32,4 +32,26 @@ function PetAura.particleRate(level: number, low: boolean): number
 	return if low then rate * PetAura.LOW_FACTOR else rate
 end
 
+-- Aura light (#118: secret pets were far too bright next to their own Neon parts and the
+-- bloom). Brightness and range grow only gently with the level.
+function PetAura.lightBrightness(level: number): number
+	return if level <= 0 then 0 else 0.4 + level * 0.15
+end
+
+function PetAura.lightRange(level: number): number
+	return if level <= 0 then 0 else 4 + level
+end
+
+-- How much the aura sparkles glow (ParticleEmitter.LightEmission), lower for higher levels
+-- because they have more and bigger sparkles.
+function PetAura.particleGlow(level: number): number
+	return if level >= PetAura.MAX_LEVEL then 0.25 else 0.5
+end
+
+-- Transparency given to a pet's own Neon parts at an aura level (0 = unchanged): the top
+-- level dims its halo and stars so the pet itself stays readable.
+function PetAura.neonTransparency(level: number): number
+	return if level >= PetAura.MAX_LEVEL then 0.45 else 0
+end
+
 return PetAura

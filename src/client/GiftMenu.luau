@@ -1,8 +1,7 @@
 --!strict
 -- Play time gifts on the client:
 -- * Side bar tile "Geschenke" (#75) with a countdown to the next gift as caption and a
---   red dot while one is ready. It pulses (with a short note) until the
---   player opened it once (hint "Gifts", remembered on the server), starting after the tutorial.
+--   red dot while one is ready (no pulsing or note since #118).
 -- * The menu lists every gift of the day: play time needed, rewards and a button
 --   ("Abholen" when ready, the time left while waiting, a tick once claimed), and a
 --   "Kalender" button that opens the login calendar.
@@ -86,24 +85,6 @@ function GiftMenu.start()
 			toggle()
 		end,
 	})
-
-	-- Short note next to the button while it is new.
-	local note = UiKit.label(openButton, Lang.t("side.giftsNote"))
-	note.Name = "Note"
-	UiKit.placeSideNote(note, openButton, 22)
-	note.Size = UDim2.fromOffset(200, 52)
-	note.BackgroundTransparency = 0
-	note.BackgroundColor3 = UiKit.CREAM
-	note.ZIndex = 3
-	note.Visible = false
-	UiKit.corner(note, 14)
-	UiKit.stroke(note, 3)
-	local notePadding = Instance.new("UIPadding")
-	notePadding.PaddingLeft = UDim.new(0, 8)
-	notePadding.PaddingRight = UDim.new(0, 8)
-	notePadding.PaddingTop = UDim.new(0, 4)
-	notePadding.PaddingBottom = UDim.new(0, 4)
-	notePadding.Parent = note
 
 	-- Menu panel
 	local panel = Instance.new("Frame")
@@ -194,7 +175,7 @@ function GiftMenu.start()
 	local function updateButton()
 		SideBar.setBadge(TILE_ID, current.ready > 0)
 		if current.ready > 0 then
-			SideBar.setCaption(TILE_ID, Lang.t("side.giftsReady"))
+			SideBar.setCaption(TILE_ID, nil) -- #118: only the red dot, no "collect" text
 		elseif current.nextSeconds >= 0 then
 			SideBar.setCaption(TILE_ID, clockText(current.nextSeconds - passed()))
 		else
@@ -255,20 +236,7 @@ function GiftMenu.start()
 	player:GetAttributeChangedSignal("Gifts"):Connect(sync)
 	sync()
 
-	-- Pulse while the button is new (until the player opened it once); only after the
-	-- tutorial, so it does not distract from it.
-	local opened = false
-	task.spawn(function()
-		while player:GetAttribute("TutorialStep") ~= "" and not opened do
-			task.wait(1)
-		end
-		while not opened and not seen() do
-			note.Visible = true
-			UiKit.pop(openButton, 0.85)
-			task.wait(1.4)
-		end
-		note.Visible = false
-	end)
+	-- No pulsing or note any more (#118): the red dot alone shows a ready gift.
 
 	local lastShown = -1
 	RunService.Heartbeat:Connect(function()
@@ -298,12 +266,8 @@ function GiftMenu.start()
 		panel.Visible = true
 		UiKit.menuOpened("gifts")
 		UiKit.pop(panel)
-		if not opened then
-			opened = true
-			note.Visible = false
-			if not seen() then
-				hintSeen:FireServer(HINT_ID)
-			end
+		if not seen() then
+			hintSeen:FireServer(HINT_ID)
 		end
 	end
 	closeButton.Activated:Connect(close)

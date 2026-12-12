@@ -147,7 +147,7 @@ describe("Texts.render (3D signs, #71)", function()
 		expect(Texts.render("de", "sign.sell")).toBe("VERKAUFEN")
 		expect(Texts.render("de", "sign.ovenWorld", { world = "Pilzwald" })).toBe("Ofen (Pilzwald) – hier verkaufen")
 		expect(Texts.render("de", "sign.gate", { world = "Pilzwald", price = { integer = 1500000 } })).toBe(
-			"🔒 Pilzwald\n1.500.000 Münzen"
+			"🔒 Pilzwald\n1,5 Mio Münzen"
 		)
 		expect(Texts.render("de", "sign.gateRebirths", {
 			world = "Vulkan",

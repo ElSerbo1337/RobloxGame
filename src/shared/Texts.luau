@@ -1034,7 +1034,7 @@ function Texts.render(language: Language, key: string, args: SignArgs?): string
 		elseif type(value) == "table" then
 			local arg = value :: any
 			if type(arg.integer) == "number" then
-				params[name] = Texts.integer(language, arg.integer)
+				params[name] = Texts.shortNumber(language, arg.integer)
 			elseif type(arg.key) == "string" then
 				params[name] = Texts.render(language, arg.key, arg.args)
 			elseif type(arg.de) == "string" then

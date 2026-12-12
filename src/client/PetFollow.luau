@@ -41,7 +41,7 @@ local HIDDEN_Y = -500
 local SELL_SPIN_SECONDS = 0.7
 local SELL_SPIN_TURNS = 1
 -- Gold shine: glow brightness pulses between these values.
-local GOLD_SHINE_MIN, GOLD_SHINE_MAX = 1, 2.6
+local GOLD_SHINE_MIN, GOLD_SHINE_MAX = 0.6, 1.4 -- softer since #118
 
 local PetFollow = {}
 
@@ -69,16 +69,16 @@ local function addAura(pet: Model): Look
 	local light = Instance.new("PointLight")
 	light.Name = "AuraGlow"
 	light.Color = color
-	light.Range = 5 + level * 2
-	light.Brightness = 0.8 + level * 0.4
+	light.Range = PetAura.lightRange(level)
+	light.Brightness = PetAura.lightBrightness(level)
 	light.Parent = body
 
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "AuraParticles"
 	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	emitter.Color = ColorSequence.new(color)
-	emitter.LightEmission = 1
-	emitter.Transparency = NumberSequence.new(0.2, 1)
+	emitter.LightEmission = PetAura.particleGlow(level)
+	emitter.Transparency = NumberSequence.new(0.35, 1)
 	emitter.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.3 + level * 0.15),
 		NumberSequenceKeypoint.new(1, 0),
@@ -90,6 +90,15 @@ local function addAura(pet: Model): Look
 	-- Full rate; on "Low" GraphicsQuality scales every emitter down itself.
 	emitter.Rate = PetAura.particleRate(level, false)
 	emitter.Parent = body
+	-- Dim the model's own Neon halo/stars on the brightest auras (#118).
+	local neonTransparency = PetAura.neonTransparency(level)
+	if neonTransparency > 0 then
+		for _, part in pet:GetDescendants() do
+			if part:IsA("BasePart") and part.Material == Enum.Material.Neon then
+				part.Transparency = math.max(part.Transparency, neonTransparency)
+			end
+		end
+	end
 	return { level = level, light = light, emitter = emitter }
 end
 

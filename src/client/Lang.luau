@@ -107,7 +107,9 @@ end
 
 -- "1.234.567" / "1,234,567".
 function Lang.integer(value: number): string
-	return Texts.integer(Lang.language, value)
+	-- Whole number with separators below a million, short form above (#118:
+	-- "1,5 Mio" instead of "1.500.000" everywhere in menus).
+	return Texts.shortNumber(Lang.language, value)
 end
 
 -- Roblox must not machine-translate our texts on top (#65): every ScreenGui in PlayerGui

@@ -156,10 +156,15 @@ describe("leaderboard values as sign texts (#71)", function()
 	end
 
 	it("matches the German format and shows English", function()
-		for _, case in { { "Number", 1234567 }, { "Duration", 45 * 60 }, { "Duration", 1234 * 3600 + 5 * 60 } } do
+		for _, case in { { "Number", 123456 }, { "Duration", 45 * 60 }, { "Duration", 1234 * 3600 + 5 * 60 } } do
 			expect(render("de", case[1], case[2])).toBe(Leaderboard.formatValue(case[1], case[2]))
 		end
-		expect(render("en", "Number", 1234567)).toBe("1,234,567")
+		expect(render("en", "Number", 123456)).toBe("123,456")
+	end)
+
+	it("shortens big numbers in both languages (#118)", function()
+		expect(render("de", "Number", 1234567)).toBe("1,2 Mio")
+		expect(render("en", "Number", 1234567)).toBe("1.2M")
 		expect(render("en", "Duration", 3 * 3600 + 5 * 60)).toBe("3 h 5 min")
 	end)
 end)

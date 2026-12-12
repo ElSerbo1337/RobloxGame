@@ -25,7 +25,6 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Lang = require(script.Parent.Lang)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Settings = require(script.Parent.Settings)
-local FeatureHints = require(script.Parent.FeatureHints)
 local SideBar = require(script.Parent.SideBar)
 local Sounds = require(script.Parent.Sounds)
 local UiKit = require(script.Parent.UiKit)
@@ -125,7 +124,7 @@ function WheelMenu.start()
 			toggle()
 		end,
 	})
-	FeatureHints.attach("Wheel", TILE_ID, "hint.wheel", 20)
+	-- No pulsing hint for the wheel (#118): the red dot alone shows a free spin.
 
 	-- Menu panel
 	local panel = Instance.new("Frame")
@@ -409,8 +408,7 @@ function WheelMenu.start()
 		current = readStatus(player)
 		syncedAt = os.clock()
 		SideBar.setBadge(TILE_ID, current.free > 0)
-		FeatureHints.setActive("Wheel", current.free > 0)
-		SideBar.setCaption(TILE_ID, if current.free > 0 then Lang.t("side.wheelFree") else nil)
+		SideBar.setCaption(TILE_ID, nil) -- #118: only the red dot shows a free spin
 		updateButton()
 		updateStatusLine()
 		if panel.Visible then
