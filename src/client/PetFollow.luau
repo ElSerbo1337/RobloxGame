@@ -66,6 +66,14 @@ local function addAura(pet: Model): Look
 	if level == 0 or body == nil or color == nil then
 		return { level = 0 }
 	end
+	-- Reuse an aura added earlier: `looks` is weak-keyed, and Roblox may collect the Lua
+	-- handle of a model that still exists, which dropped its entry and stacked another
+	-- light and emitter on the pet each time (22 lights on a Secret pet, big test #116).
+	local oldLight = body:FindFirstChild("AuraGlow")
+	local oldEmitter = body:FindFirstChild("AuraParticles")
+	if oldLight and oldLight:IsA("PointLight") and oldEmitter and oldEmitter:IsA("ParticleEmitter") then
+		return { level = level, light = oldLight, emitter = oldEmitter }
+	end
 	local light = Instance.new("PointLight")
 	light.Name = "AuraGlow"
 	light.Color = color

@@ -2543,6 +2543,10 @@ local GameConfig = {
 				bridge = "Ice",
 				trees = false,
 				accents = { { model = "BeachRock", width = 4 } },
+				terraceProps = {
+					{ terrace = 2, model = "IceCrystal", width = 6, at = { -3, 2 }, yaw = 20 },
+					{ terrace = 2, model = "BeachRock", width = 5, at = { 5, -4 }, collide = true },
+				},
 				deco = {
 					budget = 400,
 					kits = {
@@ -2605,6 +2609,10 @@ local GameConfig = {
 				bridge = "Rope",
 				trees = false,
 				accents = { { model = "Bush", width = 5 } },
+				terraceProps = {
+					{ terrace = 2, model = "PalmTree", width = 11, at = { -3, 2 }, yaw = 40 },
+					{ terrace = 2, model = "Bush", width = 6, at = { 5, -4 } },
+				},
 				secretChest = { -62, -86, 6 },
 				deco = {
 					budget = 400,
@@ -2666,6 +2674,10 @@ local GameConfig = {
 				bridge = "Basalt",
 				trees = false,
 				accents = { { model = "BeachRock", width = 4 } },
+				terraceProps = {
+					{ terrace = 2, model = "PalmTree", width = 11, at = { -3, 2 }, yaw = 120 },
+					{ terrace = 2, model = "BeachRock", width = 5, at = { 4, 4 }, collide = true },
+				},
 				deco = {
 					budget = 400,
 					kits = {
@@ -2726,6 +2738,10 @@ local GameConfig = {
 				bridge = "Boardwalk",
 				trees = false,
 				accents = { { model = "Bush", width = 5 } },
+				terraceProps = {
+					{ terrace = 2, model = "DeadTree", width = 8, at = { -3, 2 }, yaw = 30 },
+					{ terrace = 2, model = "MoonRock", width = 5, at = { 5, -4 }, collide = true },
+				},
 				secretChest = { -62, -86, 5 },
 				deco = {
 					budget = 400,
@@ -2788,6 +2804,9 @@ local GameConfig = {
 				bridge = "Basalt",
 				trees = false,
 				accents = { { model = "Bush", width = 5 } },
+				terraceProps = {
+					{ terrace = 2, model = "LavaRock", width = 7, at = { -6, 4 }, collide = true },
+				},
 				secretChest = { 54, -88, 5 },
 				deco = {
 					budget = 400,
@@ -2856,6 +2875,9 @@ local GameConfig = {
 				bridge = "Ice",
 				trees = false,
 				accents = { { model = "SpaceCrystal", width = 3 } },
+				terraceProps = {
+					{ terrace = 2, model = "SpaceCrystal", width = 7, at = { -6, 4 }, yaw = 15 },
+				},
 				secretChest = { 54, -88, 5 },
 				deco = {
 					budget = 400,
@@ -2925,6 +2947,9 @@ local GameConfig = {
 				bridge = "Light",
 				trees = false,
 				accents = { { model = "Sunflower", width = 4 } },
+				terraceProps = {
+					{ terrace = 2, model = "RoundTree", width = 7, at = { -6, 4 } },
+				},
 				secretChest = { 54, -88, 5 },
 				deco = {
 					budget = 400,
@@ -2991,6 +3016,9 @@ local GameConfig = {
 				bridge = "Light",
 				trees = false,
 				accents = { { model = "Bush", width = 5 } },
+				terraceProps = {
+					{ terrace = 2, model = "Cupcake", width = 7, at = { -6, 4 }, collide = true },
+				},
 				secretChest = { 54, -88, 5 },
 				deco = {
 					budget = 400,

@@ -100,16 +100,21 @@ local function newEmitter(box: Part, style: string): ParticleEmitter
 end
 
 local function startNightLights()
-	local original: { [BasePart]: Enum.Material } = setmetatable({}, { __mode = "k" }) :: any
+	-- The day material is kept as an attribute on the part: a weak-keyed table could lose
+	-- it while the part still existed and then remember Neon as its day look (#116).
+	local DAY_MATERIAL = "DayMaterial"
 	local on = false
 	local function apply(part: Instance)
 		if not part:IsA("BasePart") then
 			return
 		end
-		if original[part] == nil then
-			original[part] = part.Material
+		local stored = part:GetAttribute(DAY_MATERIAL)
+		local day = if type(stored) == "string" then (Enum.Material :: any)[stored] :: Enum.Material? else nil
+		if day == nil then
+			day = part.Material
+			part:SetAttribute(DAY_MATERIAL, part.Material.Name)
 		end
-		part.Material = if on then Enum.Material.Neon else original[part]
+		part.Material = if on then Enum.Material.Neon else day :: Enum.Material
 		local light = part:FindFirstChild("NightLight")
 		if light and light:IsA("Light") then
 			light.Enabled = on

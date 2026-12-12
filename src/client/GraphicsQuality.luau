@@ -20,9 +20,11 @@ local GraphicsQuality = {}
 GraphicsQuality.DETAIL_TAG = "GraphicsDetail"
 GraphicsQuality.PARTICLE_FACTOR = 0.3
 
--- Original values, so "High" restores exactly what the server built.
-local originalRate: { [ParticleEmitter]: number } = setmetatable({}, { __mode = "k" }) :: any
-local originalEnabled: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- Original values, so "High" restores exactly what the server built. Kept as attributes on
+-- the instance: a weak-keyed table lost them when Roblox collected the Lua handle of an
+-- instance that still existed, and then stored the already lowered value (big test #116).
+local RATE_ATTRIBUTE = "OriginalRate"
+local ENABLED_ATTRIBUTE = "OriginalEnabled"
 
 local low = false
 
@@ -36,17 +38,21 @@ local function isEffect(item: Instance): boolean
 end
 
 local function setEnabled(item: Instance, on: boolean)
-	if originalEnabled[item] == nil then
-		originalEnabled[item] = (item :: any).Enabled
+	local original = item:GetAttribute(ENABLED_ATTRIBUTE)
+	if type(original) ~= "boolean" then
+		original = (item :: any).Enabled
+		item:SetAttribute(ENABLED_ATTRIBUTE, original)
 	end
-	(item :: any).Enabled = on and originalEnabled[item]
+	(item :: any).Enabled = on and original
 end
 
 local function applyEmitter(emitter: ParticleEmitter)
-	if originalRate[emitter] == nil then
-		originalRate[emitter] = emitter.Rate
+	local original = emitter:GetAttribute(RATE_ATTRIBUTE)
+	if type(original) ~= "number" then
+		original = emitter.Rate
+		emitter:SetAttribute(RATE_ATTRIBUTE, original)
 	end
-	emitter.Rate = originalRate[emitter] * GraphicsQuality.particleFactor()
+	emitter.Rate = (original :: number) * GraphicsQuality.particleFactor()
 end
 
 local function applyItem(item: Instance)
