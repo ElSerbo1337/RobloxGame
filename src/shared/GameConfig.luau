@@ -2910,7 +2910,7 @@ local GameConfig = {
 			-- white cloud banks with gold sun lamps, a glowing light bridge, a rainbow arch over
 			-- cloud piles with a golden sun on the terrace; small floating islands hover around,
 			-- cloud puffs, golden sun orbs, light motes and soft mist (scripted deco, ~400
-			-- parts). No day and night here (dayNight.skipWorlds), so nothing is marked `night`.
+			-- parts). Nothing is marked `night` here.
 			-- Hidden chest (#100) on the right terrace.
 			CloudCity = {
 				grass = { 196, 226, 160 },
@@ -3054,12 +3054,13 @@ local GameConfig = {
 	-- `cycleSeconds` (from the clock, the same on all servers). Night runs from
 	-- `nightStarts` to `nightEnds` (Lighting clock hours): lanterns (tag NightLight, #104)
 	-- light up and fireflies come out. Players standing in `skipWorlds` keep the fixed look.
+	-- All islands are visible at once, so a skipped world makes the whole sky jump when a
+	-- player crosses its bridge (seen at worlds 14/15, #116): no world is skipped.
 	dayNight = {
 		cycleSeconds = 1200,
 		nightStarts = 19.5,
 		nightEnds = 5.5,
-		-- World 14 (cloud city, #88) stays in its golden day light (spec #72).
-		skipWorlds = { Space = true, CloudCity = true },
+		skipWorlds = {},
 	},
 
 	-- Weather kinds (#72, #105); worlds pick theirs with `weather = "<id>"`. `particles`:

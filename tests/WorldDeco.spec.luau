@@ -589,7 +589,6 @@ describe("cloud city deco (#88)", function()
 				expect(spec.cframe[2] > cfg.groundY + 5).toBe(true)
 			end
 		end
-		expect(GameConfig.dayNight.skipWorlds.CloudCity).toBe(true)
 	end)
 
 	it("builds a rainbow arch of six bands over cloud piles with a golden sun, inside the island", function()

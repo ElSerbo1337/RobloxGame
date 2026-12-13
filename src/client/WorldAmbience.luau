@@ -5,7 +5,7 @@
 -- wrong, so crossing a bridge only switches the music. Purely cosmetic and local.
 -- Day and night (#105, switch dayNight): the shared light follows the 20-minute clock of
 -- Shared.Weather, except while the player stands in a world of dayNight.skipWorlds
--- (space, cloud city), which keeps the fixed look of its WorldLooks entry.
+-- (none in the real game, see GameConfig), which keeps the fixed look of its WorldLooks entry.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
