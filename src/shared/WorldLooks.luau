@@ -71,6 +71,24 @@ local WorldLooks: { [string]: Look } = {
 	Volcano = day("Music_Volcano"),
 	CandyLand = day("Music_CandyLand"),
 	Space = day("Music_Space"),
+	-- Atlantis (#82): same day look (#45); the blue light comes from the island's own
+	-- glowing corals and lamps (islands.themes.Atlantis.deco).
+	Atlantis = day("Music_Atlantis"),
+	-- Jungle temple (#83): same day look; fireflies, the jade gem and the mist come from
+	-- the island deco (islands.themes.JungleTemple.deco).
+	JungleTemple = day("Music_JungleTemple"),
+	-- Desert Pyramids (#84): same day look (#45); the warm light comes from the golden sand
+	-- and the glowing capstone of the pyramid.
+	DesertPyramids = day("Music_DesertPyramids"),
+	-- Haunted castle (#85): same day look (#45, kid-friendly, no dark night); the spooky
+	-- mood comes from the island (violet mist, glowing pumpkins and windows, bats) and the
+	-- music.
+	HauntedCastle = day("Music_HauntedCastle"),
+	-- Worlds 12-15 (planned, #72; music prepared in #112).
+	DinoAge = day("Music_DinoAge"),
+	CrystalCave = day("Music_CrystalCave"),
+	CloudCity = day("Music_CloudCity"),
+	PizzaParadise = day("Music_PizzaParadise"),
 }
 
 return WorldLooks

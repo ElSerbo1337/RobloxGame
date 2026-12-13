@@ -3,11 +3,14 @@
 -- get theirs without code changes. Walking into a portal opens the world menu on the
 -- client, walking out closes it. The client only sends the wished target; the server
 -- checks that the player stands in a portal and lets the game rules decide.
+-- The side bar tile "Worlds" (#75) asks for the same list from anywhere (PortalPreview);
+-- it is for viewing only, travelling still needs a portal.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Features = require(ReplicatedStorage.Shared.Features)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ModelLibrary = require(ReplicatedStorage.Shared.ModelLibrary)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -18,6 +21,10 @@ local WorldMap = require(script.Parent.WorldMap)
 
 local CHECK_SECONDS = 0.2
 local TELEPORT_COOLDOWN = 1
+local PREVIEW_COOLDOWN = 0.5
+-- Viewing-only list (#78): at most one update per this many seconds while it is open.
+local PREVIEW_REFRESH = 1
+local features = Features.new(GameConfig.features)
 -- The spawn island's portal gate has no world of its own.
 local SPAWN_PORTAL_ID = "SpawnIsland"
 local RING_SIZE = 12
@@ -216,17 +223,66 @@ function PortalService.start(portals: { Portal })
 		SpawnService.enterWorld(player, worldId)
 	end)
 
+	-- World list for viewing from anywhere (side bar tile "Worlds", #75). Teleporting
+	-- still needs the player to stand in a portal (see Teleport above).
+	-- PortalPreview(true / nothing) opens it; while open the list stays current (#78:
+	-- missing coins on the world cards), throttled to PREVIEW_REFRESH. PortalPreview(false)
+	-- = the player closed it.
+	local lastPreview: { [Player]: number } = {}
+	local previewers: { [Player]: boolean } = {}
+	local refreshPending: { [Player]: boolean } = {}
+	local rules = PlayerStates.rules
+
+	local function sendPreview(player: Player)
+		local state = PlayerStates.get(player)
+		if state == nil or insidePortal[player] ~= nil then
+			return
+		end
+		local currentWorld = rules.spawnWorld(state) or GameConfig.worlds[1].id
+		portalOpen:FireClient(player, currentWorld, rules.portalMenu(state), true)
+	end
+
+	Net.event("PortalPreview").OnServerEvent:Connect(features.guard("sideBar", function(player: Player, open: unknown)
+		if open == false then
+			previewers[player] = nil
+			return
+		end
+		local state = PlayerStates.get(player)
+		local now = os.clock()
+		if state == nil or now - (lastPreview[player] or 0) < PREVIEW_COOLDOWN then
+			return
+		end
+		lastPreview[player] = now
+		local inside = insidePortal[player]
+		if inside then
+			portalOpen:FireClient(player, inside, rules.portalMenu(state), false)
+		else
+			previewers[player] = true
+			sendPreview(player)
+		end
+	end))
+
 	-- Keep an open menu current (e.g. a world unlocked while standing in the portal).
 	PlayerStates.onChanged(function(player, state)
 		local worldId = insidePortal[player]
 		if worldId then
-			portalOpen:FireClient(player, worldId, PlayerStates.rules.portalMenu(state))
+			portalOpen:FireClient(player, worldId, rules.portalMenu(state))
+		elseif previewers[player] and not refreshPending[player] then
+			refreshPending[player] = true
+			task.delay(PREVIEW_REFRESH, function()
+				refreshPending[player] = nil
+				if previewers[player] then
+					sendPreview(player)
+				end
+			end)
 		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
 		insidePortal[player] = nil
 		lastTeleport[player] = nil
+		lastPreview[player] = nil
+		previewers[player] = nil
 	end)
 
 	task.spawn(function()
@@ -253,6 +309,7 @@ function PortalService.start(portals: { Portal })
 					local state = PlayerStates.get(player)
 					if current and state then
 						insidePortal[player] = current
+						previewers[player] = nil
 						portalOpen:FireClient(player, current, PlayerStates.rules.portalMenu(state))
 					else
 						insidePortal[player] = nil

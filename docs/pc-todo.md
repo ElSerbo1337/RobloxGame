@@ -2,6 +2,95 @@
 
 Aufgaben, die nur auf einem Rechner mit Roblox Studio erledigt werden können. Die lokale Claude-Sitzung arbeitet diese Liste bei „sync“ ab und streicht erledigte Punkte.
 
+## MEGA UPDATE – großer Test (#116)
+
+Kurzfassung zum Abhaken, in dieser Reihenfolge. Details zu jedem Punkt stehen weiter unten in den Abschnitten „MEGA UPDATE – #…“. Was rot im Output steht oder nicht klappt: hier unter dem Punkt notieren, die Cloud-Sitzung behebt es.
+
+**0) Vorbereitung**
+
+- [x] `git checkout update-1` und `git pull` (nicht `main`), danach `rokit install`.
+- [x] `lune run test` → alle grün. _(10.12.: `1371 passed, 0 failed`)_
+- [x] `rojo serve` starten, Studio öffnen, Plugins → Rojo → **Connect**.
+- [x] Eigene **private Test-Experience** anlegen (File → Publish to Roblox **as** → neues Spiel, privat), damit das echte Spiel unberührt bleibt. Dort Game Settings → Security → **Enable Studio Access to API Services** an (Speichern, Bestenlisten). _(10.12.: „Pizza Topping Simulator TEST“, privat, Place-ID `79746928731414`, Team Create an, API-Zugriff an. Achtung: Das echte Spiel öffnet Studio als Live-Bearbeitung (Team Create) – dort **nie** Rojo verbinden, sonst landet `update-1` sofort im echten Place.)_
+- [x] Admin ist User `372358501` (`GameConfig.admin.userIds`): mit diesem Konto in Studio anmelden, sonst fehlt das 🛠️-Panel. _(Studio-Konto filipocool = 372358501, Panel da)_
+
+**1) FBX-Import** (Home → Import 3D, *Rig Type* = No Rig, *Insert Using Scene Position* = aus; Namen nicht ändern)
+
+- [x] Pets → `ReplicatedStorage.GameAssets.Models.Pets`: `assets/models/pets/` MozzarellaGhost, ScarecrowRaven, TreasureOctopus, AuroraWolf, ObsidianDragon, GingerbreadGolem, BlackHoleCat (Geheim-Pets, #81), CalendarFox (#101), MerchantCamel (#107). _(10.12.: alle 9 als Model, Pets-Ordner hat jetzt 79)_
+- [x] Welten → Ordner `ReplicatedStorage.GameAssets.Models.Worlds` anlegen, dann je **eine Datei pro Welt** aus `assets/models/worlds/`: Atlantis, JungleTemple, DesertPyramids, HauntedCastle, DinoAge, CrystalCave, CloudCity, PizzaParadise. Jede muss **11 Kinder** haben: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.Atlantis:GetChildren())` → 11 (für jede Welt). _(10.12.: alle 8 mit 11 Kinder-Models. Alle 8 auf einmal in der Warteschlange schlugen fehl mit `PublishService AssetUpload failed. Info: single part asset create call failed HTTP StatusCode: -1, Message:` (Mesh `Pet_FFFFFF.002`); **einzeln** importiert ging jede Welt.)_
+- [x] Wenn Studio flach importiert (nur MeshParts statt 11 Models): hier notieren. _(nicht flach)_
+- [x] Ort speichern (Ctrl+S), damit die Importe bleiben. _(gespeichert in der Test-Experience)_
+
+**2) Sound-IDs**
+
+- [x] Alle leeren `id = ""` in `src/shared/SoundList.luau` füllen (Suchbegriffe stehen dort bei `search`; Toolbox → Audio, Creator „Roblox“). Liste: Abschnitt „#112 → Sound-IDs suchen“ unten. Danach `lune run test`. _(10.12.: alle 18 gefüllt, auch `Thunder` (Thunder Distant Boom Thud Rapid Hits 15, 9120018050). Quelle wie die bisherigen IDs: Roblox-lizenzierte Konten „ProSoundEffects“ (Effekte) und „APMOfficial“ (Musik); nach Titel und Länge gewählt, **nicht angehört** – beim Test in 4)/5) anhören und bei Bedarf tauschen. Tests: `1371 passed, 0 failed`.)_
+
+**3) Smoke-Test** (Play als neuer Spieler)
+
+- [x] Spielstand leeren (Bearbeitungsmodus, Command Bar, siehe #73) → **Play**: Ladebildschirm mit Pizza und Tipps, danach 0 Münzen, Welt 1, Tutorial 1/4. _(0 Münzen, 0 Gems, Welt 1, „Tutorial – Schritt 1/4“. Ladebildschirm nur kurz als Himmel gesehen, Pizza/Tipps nicht bestätigt.)_
+  - Runde 2 (#117): Output beim Start lesen – `[LoadingScreen] shown` und `[LoadingScreen] hidden after X s` (nur in Studio). Fehlt `shown`, steht dort eine `[LoadingScreen]`-Warnung mit dem Grund. Wird er gezeigt (≥ 2,5 s), ist es kein Fehler, nur der Screenshot kam zu spät. _(12.12.: `[LoadingScreen] shown`, dann `[LoadingScreen] hidden after 3.7 s (loaded=true)` – ok)_
+- [x] Tutorial komplett durchspielen. _(Schritte 1–4 durch, danach Login-Kalender. Mit Command-Bar-Teleports zu Feld, Ofen, Shop, Ei und 200 Admin-Münzen.)_
+  - **Fehler?** In der Ei-Vorschau reagierte der Knopf „1 öffnen – 25 Münzen“ dreimal nicht auf Mausklicks (kein Münzabzug, keine Meldung), obwohl andere Knöpfe (Shop-Kauf, Auto-Sammeln, Admin „Los“) normal gingen. Abstand zum Ei 5,4 (< 14). Direkt `Net.event("OpenEgg"):FireServer("GardenEgg", 1)` aus der Client-Command-Bar klappte (197 → 172 Münzen, Pet da, Tutorial fertig) – der Server ist also ok, es hängt am Knopf bzw. Klick. `GetGuiObjectsAtPosition` am Knopf: `OpenOne` erst an Stelle 15, darüber 14 `menuArea`-Frames anderer Menüs (alle `Active = false`) und `WheelMenu.Flash` (ZIndex 10). Bitte mit echter Maus gegenprüfen.
+  - Nachuntersuchung 10.12.: wahrscheinlich **kein Spielfehler**, sondern eine Grenze der Bildschirmsteuerung. Mit Debug-Listenern (`UserInputService.InputBegan` + `OpenOne.Activated/MouseButton1Down/InputBegan`) kamen die Klicks auf den Knopf gar nicht im Spiel an, nicht einmal als `InputBegan` mit `gameProcessed`. Auch Klicks auf freie 3D-Stellen gingen sporadisch verloren, oft für eine Weile nach einem erfolgreichen Klick, sogar an Stellen, die vorher funktioniert hatten. Auto-Sammeln reagierte im selben Test. Die `menuArea`-Frames darüber sind `Active = false` und blockieren nichts, der Code von `EggPreview`/`UiKit.button` ist unauffällig. Offen: einmal mit echter Maus auf „1 öffnen“ klicken – geht es, Punkt streichen.
+  - **Erledigt 12.12.:** Mit echter Maus reagieren „1 öffnen“ und der 🛠️-Knopf sofort – kein Spielfehler. Die Bildschirmsteuerung verliert in Studio Klicks im Spielbild (auch der 🛠️-Knopf reagierte auf sie nicht). Schritt 4 deshalb über die Command Bar getestet: Admin-Aktionen per `AdminRun` und dieselben Remote-Events, die die Knöpfe senden, Antworten mitgelesen.
+  - Klein: Der 🛠️-Knopf oben rechts liegt halb unter der Roblox-Spielerliste (filipocool); Klick darauf öffnete das Panel nicht, F2 schon. _(behoben in #117: Knopf sitzt jetzt in der Roblox-Topbar, rechts im freien Bereich – 12.12. geprüft: frei sichtbar neben der Spielerliste, öffnet mit echter Maus)_
+- [x] Output beim Start und nach 2 Minuten: **keine roten Fehler**, keine `[Save]`-Warnung (gelbe `[Badges]`-Warnungen in Studio sind ok). _(nach ~6 min: keine roten Fehler aus dem Spiel, keine `[Save]`-/`[Badges]`-Warnung; nur die bekannte Vorlagen-Warnung Asset 203785492)_
+- [x] Stop → erneut Play (Rejoin): Münzen, Pets, Einstellungen sind noch da. _(172 Münzen, Pizza 0/3 (Upgrade), 1 Pet, Auto-Sammeln AN, Tutorial bleibt fertig)_
+
+**4) Kernschleife und Systeme** (mit dem 🛠️-Admin-Panel)
+
+_12.12.: Funktionen über die Command Bar geprüft (Server-Antworten mitgelesen), keine roten Fehler. Optik (Animationen, Banner, Menüs) noch nicht angesehen – das ist die Sichtprüfung des Users._
+
+- [x] Sammeln, Ofen verkaufen, goldene Beläge, Shop-Upgrades, Tränke (auch Shiny/Gold/Mega). _(Über 3 Beläge laufen → `GoldenTopping` ×3 bei 100 %, `PizzaFull`, Verkauf `Sold 60 | 3`. Alle 8 Upgrades im World1Shop `ShopPurchase true`, Trank-Kauf ok, Coins/Shiny/Gold/Mega `Drunk`, je 600 s aktiv.)_
+- [x] Eier öffnen (1er/3er), Ei-Vorschau mit echten Chancen, Shiny, Geheim-Pet + Banner. _(GardenEgg 1er und 3er ok, Shiny 100 % → BasilBunny shiny, Geheim 100 % → MozzarellaGhost + `SecretAnnounce`. Chancen in der Vorschau nur kurz gesehen, nicht nachgerechnet.)_
+- [x] Pets: Verschmelzen (Gold, Regenbogen), Level, Sperren, Umbenennen, Mehrfach-Löschen, Auto-Löschen, Teams. _(5 Normal → Gold, 5 Gold → Rainbow; Level 10; Sperren ok; Umbenennen „Testi“ ok; Mehrfach-Löschen 2 Pets ok – mit einem gesperrten Pet in der Auswahl wird alles abgelehnt (`PetLocked`, so gewollt); Auto-Löschen Common → `autoDeleted: true`; Team 1 speichern/ausrüsten ok.)_
+- [x] Quests (Tag/Woche, Neuwürfeln, Bonus-Truhe), Glücksrad, Login-Kalender 30 Tage, Geschenke – Admin **Tage vorspulen** zum Zurücksetzen. _(Neuwürfeln ×3, Tages-Quests + Bonus-Truhe (20 Gems + Münz-Trank), Wochen-Quest 30 Gems; Rad gratis (2 Gold-Tränke) und bezahlt (10 Gems); Geschenk 1 (3 Gems); Kalender Tag 1, nach Tage vorspulen Tag 2, Tag 30 → CalendarFox + 50 Gems + 3 Shiny-Tränke.)_
+- [x] Codes `WELCOME` und `PIZZA`, Pet-/Belag-Index, Profil und Titel, Händler (Admin: **Händler jetzt erscheinen lassen**), Freunde-Bonus (Admin: **Freunde-Anzahl simulieren**), Lieferdienst, Rebirth. _(ok: `WELCOME` 50 Gems, `pizza` 2 Glücks-Tränke, zweites `WELCOME` → `AlreadyUsed`; Index Welt 1 vervollständigt → `IndexWorldComplete`; Titel „Newbie“ gesetzt; Händler erscheint mit 3 Angeboten, Trank gekauft; 3 Freunde → +30 %; Rebirth → 1, ×1,25, Münzen 0; Lieferdienst Welt 1: Auftrag 2 Salami angenommen, gesammelt, am Lieferwagen `Delivered 81 Coins`. Nach Studio-Neustart war der Spielstand noch da.)_
+
+**5) Alle 15 Welten anspielen** (Admin: **Rebirths setzen**, **Münzen geben**, **Welten freischalten (bis)**)
+
+_12.12.: Funktionen aller 15 Welten über die Command Bar geprüft, keine roten Fehler und keine Warnungen aus dem Spiel. **Offen ist nur die Sichtprüfung** (Deko, Insel, Wahrzeichen, Tag/Nacht, Kamerafahrt, Menü-Karten, Grafik Niedrig) – die macht der User._
+
+- [x] Welten 1–7: neue Deko (#104), Tag/Nacht und Wetter (Admin: **Wetter jetzt starten**). _(Funktion ok: in jeder Welt Wetter gestartet – Rain, Rain, SummerRain, Snow, AshCloud, CandyRain, MeteorShower; Sammeln, Verkaufen, Ei mit Geheim-Pet + Banner, Kamerafahrt-Event ab Welt 2. 12.12. angesehen (Kamera-Rundflug über jede Insel): Deko, Rand, Wahrzeichen und Brücken stimmig, nichts schwebt, keine Löcher; Vulkan raucht.)_
+- [x] Welten 8–15 (Atlantis bis Pizza-Paradies): Tor-Preis und Rebirth-Grenze, Insel und Wahrzeichen, Beläge, Ei mit Geheim-Pet, Shop, Wetter, Kamerafahrt beim ersten Besuch. _(Funktion ok: am Tor jeweils mit einem Rebirth zu wenig `NotEnoughRebirths`, mit genug `WorldUnlocked` (Grenzen 2/3/3/5/5/7/7/10); Welt 15 mit zu wenig Münzen `NotEnoughCoins`; `WorldIntro` bei jedem Erstbesuch; 2 Beläge gesammelt und verkauft; jedes Ei mit 100 % Geheim-Chance → richtiges Geheim-Pet (PearlKingOtter … PizzaZeus) + `SecretAnnounce`; Wetter BubbleStorm, TropicalRain, Sandstorm, Thunderstorm, AshRain, CrystalGlitter, RainbowSky, CheeseRain; alle 8 Shops öffnen (8 Upgrades, 6 Tränke), Kauf `PizzaSpace` ok. 12.12. angesehen: alle 8 Wahrzeichen stehen (Tempel, Stufentempel, Pyramide, Schloss, Dino-Skelett, Grotte, Regenbogen, goldene Pizza). **Behoben:** Die rechte Terrasse hinter dem Feld war in Welt 8–15 leer, weil `terraceProps` fehlten. Jetzt stehen dort passende Modelle; in 12–15 nur eins, mit Abstand zur geheimen Truhe. Kamerafahrt nicht erneut angesehen.)_
+- [x] Geheime Truhen in Welt 3, 6, 9, 12, 15 finden (5 Gems, einmal pro Tag – seit dem Balancing #108). _(alle fünf `SecretChest 5`; danach ist der Prompt deaktiviert, zweites Abholen geht nicht)_
+- [ ] Welten-Menü (Karten, 3D-Vorschau) und Portal-Teleport in jede Welt. _(Funktion ok: Welten-Liste als Vorschau mit 15 Einträgen; Portal-Teleport in alle 15 Welten bestätigt. Offen: Karten und 3D-Vorschau ansehen.)_
+- [ ] Grafik **Niedrig**: weniger Deko/Partikel, Bildrate ok. _(nicht getestet – Sichtprüfung)_
+
+**5b) Verbesserungen #118 ansehen** (in deiner Sichtprüfung mit erledigen)
+
+- [ ] Große Zahlen überall kurz („1,5 Mio“ / „1.5M“): Tore, Shop, Rebirth-Menü, Welten-Menü, Ei-Schilder, Bestenlisten, Profil. Stellen mit noch langen Zahlen hier notieren.
+- [x] Geheim-Pets (z. B. Mozzarella-Geist) leuchten nur noch dezent, Gold-Pets pulsieren schwächer. _(12.12.: **Fehler gefunden und behoben.** Der Mozzarella-Geist trug 22 Aura-Lichter und 22 Partikel-Emitter übereinander, was einen großen grünen Lichtfleck am Boden ergab. Ursache: `PetFollow` merkt sich die Auren in einer schwachen Tabelle mit Modellen als Schlüssel. Roblox sammelt deren Lua-Verweise ein, obwohl die Modelle noch existieren, und dann kam jedes Mal eine neue Aura dazu. `addAura` verwendet jetzt vorhandene Teile weiter, und nach einer Minute unter Speicherdruck blieb es bei 1 Licht und 1 Emitter. Dasselbe Muster ist auch in `GraphicsQuality` (Partikel nach „Niedrig“ → „Hoch“) und bei den Nachtlampen in `WeatherFx` behoben; die Originalwerte stehen jetzt als Attribut an der Instanz.)_
+- [x] Pizza-Paradies: Die goldene Pizza sitzt auf der Säule (kein Spalt mehr). Ebenso die Riesen-Pizza in Welt 1 (Pizzeria-Garten), die neu eine Steinsäule hat. Vorher `git pull` auf `update-1` und Rojo neu verbinden, sonst ist noch der alte Stand zu sehen. _(12.12.: beide sitzen auf ihrer Säule)_
+- [ ] Geschenke und Glücksrad: kein Wackeln, kein Hinweistext, nur der rote Punkt, wenn etwas bereit ist.
+- [x] **Neues Glücksrad-Menü:** lila Kopfleiste, Rad im goldenen Ring mit blinkenden Lämpchen, roter Zeiger oben, runder „DREH!“-Knopf in der Mitte (dreht wie der große Knopf), Gewinn-Karten in zwei Spalten (Jackpot golden), Tickets 🎟️ für Gratis-Drehungen, Gewinn-Banner mit Konfetti. Prüfen: Labels sitzen auf den Feldern und drehen mit, Zeiger zeigt aufs gewonnene Feld, alles passt am Handy (iPhone quer) ins Bild. _(13.12.: **Fehler gefunden und behoben.** Das Rad im Menü war leer, nur die Beschriftungen standen eng um „DREH!“: Das Menü kopierte das 3D-Rad gleich nach dem Beitreten, mit Streaming waren dessen Teile da noch nicht angekommen. Parallel zeichnet das Menü die Felder jetzt selbst (780516c); zusätzlich setzt `WheelService` das 3D-Rad auf `Persistent`, damit es sich beim Drehen auch in der Welt sicher mitdreht. Statuszeile nicht mehr vom Drehen-Knopf verdeckt. Dreh-Test mit der 3D-Kopie: Zeiger auf „5 Gems“, gewonnen +5 Gems. Neue gezeichnete Version und Handy quer noch nicht in Studio geprüft.)_
+
+**6) Menüs und HUD am Handy-Emulator** (Test → Device: ein Handy quer, ein Tablet)
+
+_12.12. per Skript gemessen (Positionen, `TextFits`, Überlappungen) auf iPhone XR quer (801×413), iPhone 16 quer (733×391) und iPad 10. Gen. (1179×819); keine Spielfehler im Output. Offen ist nur, was echtes Antippen braucht (Klicks ins Emulator-Bild kommen bei mir nicht an)._
+
+- [ ] Seitenleiste mit „Mehr“ (⋯): alle Kacheln erreichbar, rote Punkte stimmen. _(Handy: 12 Kacheln, sichtbar Mehr, Pets, Tränke, Geschenke, die übrigen 8 hinter „Mehr“; versteckt mit Neuem: Glücksrad, Quests, Index → „Mehr“ hat den roten Punkt, passt. Tablet: alle 12 Kacheln sichtbar, ohne „Mehr“. Nichts ragt aus dem Bild. **Offen:** „Mehr“ antippen – das Fenster entsteht erst beim ersten Tippen.)_
+- [ ] Jedes Menü einmal öffnen: nichts ragt aus dem Bild, Scrollen klappt, nur ein Menü gleichzeitig. _(Alle 16 Menüs auf Handy und Tablet, Deutsch und Englisch: nichts ragt heraus, kein Text abgeschnitten; Tränke und Was-ist-neu scrollen am Handy. **Offen:** echtes Wischen und „nur ein Menü gleichzeitig“ per Antippen.)_
+- [x] HUD: Boni-Pillen (Tränke, Wetter, Freunde), Auftrag, Ei-Vorschau, 🛠️-Knopf, Geheim-Banner überlappen nicht und liegen nicht auf Joystick/Sprungknopf. _(Keine Überlappung mit Sprungknopf oder Joystick-Bild. Gemeldet werden nur Überschneidungen mit der unsichtbaren Fläche des dynamischen Joysticks, die die halbe linke Bildschirmseite abdeckt: Seitenkacheln und Auto-Sammeln. Das war vorher schon so. **Fehler gefunden und behoben:** Die Freunde-Pille zeigte am Handy nur „👥 3 Freunde: +30 % M…“, weil der Text umbrach und die zweite Zeile unter der Pille verschwand. Jetzt bleibt er einzeilig (`BonusPills.luau`, `TextWrapped = false`), und der volle Text „+30 % Münzen“ passt auf Handy und Tablet.)_
+- [x] Sprache Englisch (Workspace-Attribut `Language` = `en`): keine Texte wie `notify.…` oder abgeschnittene Zeilen. _(Attribut vor Play gesetzt, die Sprache wird nur beim Beitritt gelesen. HUD und alle 16 Menüs auf iPad und iPhone 16: 0 rohe Schlüssel, 0 deutsche Reste, 0 abgeschnittene Texte. Attribut danach wieder entfernt.)_
+
+**7) Badges**
+
+- [ ] Die 16 Badges aus `docs/store/badges.md` im Creator Hub anlegen (im **echten** Spiel) und die IDs in `GameConfig.badges` (`badgeId`) eintragen, committen. _(12.12.: **für den Release übersprungen** (deine Entscheidung). Kein Blocker: Badges mit `badgeId = 0` werden still übersprungen und nachträglich vergeben, sobald die ID eingetragen ist.)_
+
+**8) Spielseite und Freigabe**
+
+- [ ] Beschreibung, Icon und Thumbnails aus `docs/store/mega-update.md` und `docs/store/mega/` (de/en) hochladen.
+- [ ] Altersfragebogen (Experience Questionnaire) im Creator Hub ausfüllen bzw. prüfen.
+- [ ] Echter Handy-Test im Team-Test oder in der privaten Test-Experience (Bildrate, Bedienung, Badges).
+
+**9) Merge und Publish** (erst wenn 3–8 erledigt sind)
+
+- [ ] `update-1` nach `main` mergen (Pull Request), `git pull` auf `main`.
+- [ ] Studio mit Rojo auf `main` verbinden, im **echten** Spiel File → Publish to Roblox.
+  - **Achtung Importe:** Die FBX-Modelle aus 1) (9 Pets, 8 Welten unter `ReplicatedStorage.GameAssets`) liegen bisher nur im Place der **Test-Experience**, weil Rojo sie nicht verwaltet. Fehlen sie im echten Place, laufen die neuen Pets unsichtbar und die Welten 8–15 haben keine Wahrzeichen. Zwei Wege: (a) den Test-Place öffnen, Rojo auf `main` verbinden und **File → Publish to Roblox As → bestehendes Spiel „Pizza Topping Simulator“** wählen. Danach **im echten Spiel** unter Security den API-Zugriff prüfen. Oder (b) im Test-Place `GameAssets.Models.Pets` und `…Worlds` per Rechtsklick → *Save to File* als `.rbxm` speichern und im echten Place einfügen. Vorher im echten Place prüfen: `print(#game.ReplicatedStorage.GameAssets.Models.Pets:GetChildren())` → 79.
+- [ ] Nach dem Publish einmal live joinen: Start ohne Fehler (Developer Console F9), Speichern klappt.
+
 - [x] Rojo-Verbindung testen: Play drücken, im Output müssen `[RobloxGame] Server gestartet` und `[RobloxGame] Client gestartet` stehen.
 - [x] Baseplate per File → Publish to Roblox veröffentlichen (falls noch nicht geschehen). _(16.11.2026: neue Experience „Pizza Topping Simulator“, privat)_
 
@@ -59,7 +148,7 @@ Was vor dem Öffentlich-Stellen noch fehlt, in Kurzform und mit aktuellen Werten
 **Spielseite / Veröffentlichen**
 
 - [ ] Icon (512 × 512) und 3 Thumbnails (1920 × 1080) aus `docs/store/` hochladen: Creator Hub → Experience → Places/Thumbnails bzw. Basic Settings → Icon. Details: #61
-- [ ] Name „Pizza Topping Simulator“ und Beschreibung (Sammeln, Verkaufen, 7 Inseln, Eier und Pets, Rebirth) eintragen, Genre und Geräte (Computer, Handy, Tablet) wählen.
+- [ ] Name „Pizza Topping Simulator“ und Beschreibung (Text de/en aus `docs/store/mega-update.md`, 15 Inseln) eintragen, Genre und Geräte (Computer, Handy, Tablet) wählen.
 - [ ] Altersfreigabe-Fragebogen (Experience Questionnaire / Maturity) ausfüllen, passend zum Stand beim Veröffentlichen: Standard-Roblox-Chat, keine Gewalt; Robux-Käufe nur angeben, wenn sie dann schon eingebaut sind (Version 1 hat keine Game Passes oder Developer Products). Kommen In-Game-Käufe später dazu: Fragebogen erneut ausfüllen und die Kauf-Tests (Studio-Testkäufe, Gutschrift nur über den Server, kein doppeltes Gutschreiben nach Rejoin) vor dem Update abhaken.
 - [ ] Spieleranzahl pro Server festlegen (Places → Server Size, Vorschlag 10–12), danach mit 2 Spielern den Server-Wechsel prüfen. Details: #34
 - [ ] Letzter Durchlauf im veröffentlichten Spiel (nicht Studio): neuer Spieler mit Tutorial, Speichern, Bestenlisten mit echtem Namen. Details: #17, #38
@@ -1582,3 +1671,796 @@ Alle Namen aus `GameConfig` (Pets, Beläge, Welten, Eier, Tränke, Upgrades, Sho
 - [ ] **Englisch** (`Language` = `en`): „Dough Hamster“, „Common“/„Mythic“, „Garden Egg“, „Pizza Shop“, „Pizza Space“ + „More toppings per pizza“, „3 Eggs at Once“ + „Unlocks “Open 3” at every egg“, „Coin Potion drunk!“, „📍 Pizzeria Garden (you are here)“, „🔓 Unlock Farm“, Lieferauftrag „Mushroom“, „Hot Pepper“ (nicht „Pepperoni“), „2× Luck Potion“, „Oven (Farm) – sell here“, „Pizza Shop – Upgrades“, „Sweets Egg“ im Süßigkeitenland, Pet-Namensschild „Galaxy Pizza Leviathan“ passt aufs Schild. Nichts abgeschnitten (auch Handy-Emulator).
 - [x] **2 Spieler, verschiedene Sprachen** (wie bei #71): jeder sieht die Pet-Namensschilder der Pets (auch die des anderen Spielers) in seiner Sprache. _(24.11.: Pet-Namensschilder beider Spieler je in der eigenen Sprache, `107`, `108`)_
 - [x] Altes Spiel laden: Pets, Tränke, Upgrades unverändert (Spielstände nutzen nur Ids). Output ohne Fehler. _(24.11.: dein Spielstand lädt unverändert, 0 Fehler)_
+
+## MEGA UPDATE – #73 Neustart-DataStore und Feature-Schalter
+
+Spielstände liegen jetzt im DataStore `PlayerState_Mega1` (`GameConfig.save.storeName`), Bestenlisten in `Leaderboard_*_mega1`. Der alte Store `PlayerState` und die alten `_v1`-Bestenlisten werden nicht mehr gelesen und nicht verändert. Feature-Schalter: `GameConfig.features` (alle `true`).
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Features.spec.luau`, `GameConfig` „fresh start“/„switch for every feature“).
+
+Studio (API-Zugriff an, siehe #3), Rojo verbinden, **Play**:
+
+- [ ] Du startest als neuer Spieler: 0 Münzen, 0 Gems, keine Pets, Welt 1, Tutorial Schritt 1/4. Output ohne rote Fehler, keine `[Save]`-Warnung.
+- [ ] Etwas Münzen sammeln, Stop, erneut **Play** → Fortschritt ist noch da (gespeichert im neuen Store).
+- [ ] Alter Spielstand unangetastet: im Bearbeitungsmodus in die Command Bar `print(game:GetService("DataStoreService"):GetDataStore("PlayerState"):GetAsync("player_" .. game:GetService("StudioService"):GetUserId()) ~= nil)` → `true` (falls du vorher gespeichert hattest).
+- [ ] Bestenlisten auf der Spawn-Insel zeigen nur neue Einträge (anfangs „Noch keine Einträge“ bzw. nur dich).
+- [ ] Neu anfangen zum Testen (nur Bearbeitungsmodus, nicht im Play-Modus): `game:GetService("DataStoreService"):GetDataStore("PlayerState_Mega1"):RemoveAsync("player_" .. game:GetService("StudioService"):GetUserId())`. Fortschritt zum Testen später über das Admin-Panel (#74) statt über Config-Änderungen.
+
+## MEGA UPDATE – #74 Admin-Panel (nur User 372358501)
+
+Nur für `GameConfig.admin.userIds` (= 372358501): oben rechts ein kleiner dunkler 🛠️-Knopf (am PC auch **F2**) öffnet ein eigenes Fenster mit einer Zeile pro Aktion (Zahlenfeld bzw. ◀ Wert ▶, Knopf **Los**; Ergebnis als Statuszeile ✓/✗). Jede Aktion prüft der Server erneut per User-Id und Argument-Check (`src/shared/AdminActions.luau`, `src/server/AdminService.luau`). Schalter: `GameConfig.features.adminPanel`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/AdminActions.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (eingeloggt als ElSerbo1337 / User 372358501):
+
+- [ ] 🛠️-Knopf oben rechts sichtbar, überdeckt nichts Wichtiges (auch am Handy-Emulator); F2 öffnet/schließt; Liste scrollt, Texte passen (auch mit `Language = en`).
+- [ ] **Münzen geben** 1000000 → Münzanzeige springt; **-500** zieht ab (nie unter 0). **Gems geben** 1000 → Gems-Anzeige.
+- [ ] **Tutorial beenden** → Tutorial-Karte/Pfeil verschwinden; nochmal → ✗ (`TutorialDone`).
+- [ ] **Upgrade-Stufe setzen** `Inventar` auf die höchste Stufe → Inventar-Anzeige im Pet-Menü wächst. Zu hohe Stufe → ✗ `InvalidArgument`.
+- [ ] **Pet geben** (◀ ▶ durchblättern, Namen in deiner Sprache) ×3 → Pets im Pet-Menü, ausrüstbar. Mehr als Platz → ✗ „Inventar voll“.
+- [ ] **Tränke geben** → Trank-Menü zeigt die Anzahl, trinkbar.
+- [ ] **Rebirths setzen** 2 → Rebirth-Knopf/Menü zeigt 2 und den neuen Multiplikator; gesperrte Welten mit Rebirth-Bedingung gelten als erfüllt.
+- [ ] **Welten freischalten (bis)** z. B. Welt 5 → Barrieren bis dahin offen, Portal-Menü zeigt sie als frei.
+- [ ] **Tage vorspulen** 1 → Login-Kalender (über Geschenke → Kalender) zeigt den nächsten Tag als abholbar; Geschenke beginnen von vorn. 7 → Kalender fängt wieder bei Tag 1 an.
+- [ ] **Spielstand zurücksetzen**: erster Tipp → Knopf zeigt „Sicher?“, zweiter Tipp innerhalb 3 s → alles auf Neuanfang, du stehst am Start von Welt 1, Tutorial läuft wieder. Stop + Play → bleibt zurückgesetzt.
+- [ ] Output: pro Aktion `[Admin] <Name>: <aktion> ok`, keine roten Fehler.
+- [ ] Fremde Spieler: **Test → Clients and Servers → 2 Players** → bei den Test-Spielern (negative User-Ids) kein 🛠️-Knopf. Optional in deren Client-Command-Bar: `game.ReplicatedStorage.Remotes.AdminRun:FireServer("addCoins", {1000})` → nichts passiert, Server-Output zeigt `[Admin] Abgelehnt: …`.
+- [ ] `GameConfig.features.adminPanel = false` → kein Knopf, Aktionen werden ignoriert. Danach wieder `true`.
+
+## MEGA UPDATE – #77 Welt-System: Rebirth-Stufen, Tränke bei Rebirth, Event-Inseln
+
+Rebirth-Stufen der 15 Welten in `GameConfig.worlds[].requiredRebirths`: Welt 1–4: 0, 5–6: 1, 7–8: 2, 9–10: 3, 11–12: 5, 13–14: 7, 15: 10 (vorhanden sind Welt 1–7, also **Vulkan und Süßigkeitenland brauchen jetzt 1 Rebirth, Weltraum 2**). Vorläufige Rebirth-Preise bis #108: 150.000 · 9 Mio · 540 Mio. Laufende Tränke bleiben beim Rebirth, es gibt keine Gems dafür. Event-Inseln (`GameConfig.eventWorlds`) sind nur vorbereitet, in diesem Update gibt es keine. Schalter: `rebirthPreview` (Welten-Zeile im Rebirth-Menü), `eventWorlds`.
+
+Vorher: `lune run test` → alle grün (u. a. `RebirthTiers`, `EventWorlds`, `IslandPlan15`, `Rebirth`).
+
+Studio, Rojo verbinden, **Play** (Admin-Panel #74):
+
+- [ ] Admin: **Münzen geben** 100000, Welt 2–4 kaufen. Barriere vor **Vulkan** zeigt „Ab 1 Rebirth“, Kauf geht nicht („Dafür brauchst du mehr Rebirths!“), Portal-Menü zeigt Vulkan/Süßigkeitenland/Weltraum gesperrt mit Rebirth-Bedingung.
+- [ ] Rebirth-Menü mit 0 Rebirths: Multiplikator „×1 → ×1,5“, Preis 150K, grüne Zeile **„🌍 Öffnet: Vulkan, Süßigkeitenland“**. Mit `Language = en` englische Namen („Opens: Volcano, Candy Land“). Text passt in die Zeile (auch Handy-Emulator).
+- [ ] Admin: **Tränke geben**, einen Münz-Trank trinken, **Münzen geben** 150000, Rebirth machen → Bestätigung nennt die Welten; danach läuft der Trank mit seiner Restzeit weiter (Trank-Anzeige unten), Gems unverändert.
+- [ ] Nach dem 1. Rebirth: Rebirth-Menü zeigt „🌍 Öffnet: Weltraum“; Vulkan-Barriere ist mit genug Münzen kaufbar.
+- [ ] Admin: **Rebirths setzen** 2 → Rebirth-Menü zeigt „🌍 Alle Welten sind erreichbar.“ (bis die neuen Welten 8–15 dazukommen; dann z. B. „Öffnet: Dschungel-Tempel, Wüsten-Pyramiden“ bzw. bei 3→4 „Öffnet keine neue Welt. Nächste ab 5 Rebirths: …“).
+- [ ] Welt 1–7 normal spielbar: Beläge sammeln, verkaufen, Shops, Eier, Lieferung in jeder Welt; Output ohne rote Fehler. Keine Event-Insel sichtbar (rechts neben der Spawn-Insel ist leerer Himmel).
+- [ ] `GameConfig.features.rebirthPreview = false` → Welten-Zeile im Rebirth-Menü und in der Bestätigung weg, Rest wie vorher. Danach wieder `true`.
+
+## MEGA UPDATE – #75 Neues HUD: Seitenleiste, glänzende Kacheln, rote Punkte
+
+Neu: Seitenleiste links mit glänzenden Kacheln und Live-3D-Icons (Pets, Tränke, Geschenke, Kalender, Rebirth, Welten), rote Punkte für „hat Neues“, Pizza-Balken oben unter Münzen/Gems, Auto-Sammeln unten Mitte, laufende Tränke unten rechts über dem Sprung-Knopf, Auftrag (und später Boni) oben rechts. Schalter: `GameConfig.features.sideBar`. Stil und API: `docs/ui-style.md` → „Seitenleiste“.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/HudLayout.spec.luau`, `tests/SideBar.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (PC-Ansicht):
+
+- [ ] Links eine Spalte mit 6 Kacheln (Pets, Tränke, Geschenke, Kalender, Rebirth, Welten), senkrecht mittig, nicht unter dem offenen Roblox-Chat (oben links). Jede Kachel: Farbverlauf, dicker dunkler Rand, Glanz oben, leicht schräges 3D-Icon, das sanft hin- und herschwenkt, Beschriftung unten. Output ohne rote Fehler.
+- [ ] 3D-Icons: Pets zeigt den Teig-Hamster und Welten den Portalbogen, wenn die Modelle importiert sind (sonst Ersatzformen: Tierkopf bzw. Steinbogen). Tränke = Flasche, Geschenke = Paket, Kalender = Tischkalender, Rebirth = leuchtende Kugel mit Ring.
+- [ ] Jede Kachel öffnet ihr Menü wie vorher (zweites Tippen schließt es), Drücken federt, Maus darüber vergrößert leicht. Nur ein Menü gleichzeitig offen.
+- [ ] Geschenke-Kachel: Beschriftung zählt bis zum nächsten Geschenk herunter; wenn eins bereit ist („Abholen!“) roter Punkt oben rechts, nach dem Abholen weg. Der „Neu! Geschenke fürs Spielen“-Hinweis steht rechts neben der Kachel. (Zum Beschleunigen: Admin-Panel #74, falls schon da – sonst das erste Geschenk abwarten.)
+- [ ] Kalender-Kachel: als neuer Spieler (Tag 1 offen) roter Punkt; nach „Abholen“ im Kalender weg; Kalender öffnet sich weiter auch aus dem Geschenke-Menü.
+- [ ] Rebirth-Kachel: Rebirth-Zahl (gelb) oben links, sobald Rebirths > 0 (Admin-Panel: Rebirths setzen); „Neu! Mehr Münzen“-Hinweis daneben, wenn ein Rebirth leistbar ist.
+- [ ] Welten-Kachel irgendwo auf der Insel: Weltenliste mit „Zum Reisen in ein Portal stellen“, Knöpfe nicht drückbar. Im Portal: Liste wie gewohnt, Reisen geht. Portal-Menü mit X schließen, Kachel drücken → geht wieder auf und Reisen geht.
+- [ ] Oben Mitte: Münzen, Gems, direkt darunter der Pizza-Balken (kein Überlappen mit der Roblox-Leiste), Meldungen darunter. Unten Mitte Auto-Sammeln, rechts daneben ggf. der Freischalt-Knopf.
+- [ ] Trank trinken: Trank-Anzeige unten rechts (über der Sprung-Knopf-Stelle); Auftrag annehmen: Auftragskarte oben rechts. Beide gleichzeitig: keine Überlappung.
+- [ ] Ei-Vorschau öffnen: rechte Spalte (Tränke + Auftrag) blendet sich aus und kommt danach wieder.
+
+Handy (**Test → Device** z. B. iPhone SE / iPhone 14 Landscape, und ein Tablet):
+
+- [ ] Handy: zwei Spalten mit kleineren Kacheln direkt über dem Joystick; nichts überdeckt Sprung-Knopf, Auftragskarte oder Tränke. Auf sehr kleinen Handys stehen 3 Kacheln + „Mehr“ (⋯); „Mehr“ öffnet ein Fenster mit den übrigen Kacheln, die dort ihre Menüs öffnen; roter Punkt auf „Mehr“, solange eine versteckte Kachel (z. B. Kalender) Neues hat.
+- [ ] Tablet: eine Spalte über dem Joystick-Bereich, nichts im Joystick.
+- [ ] Auf dem Handy flüssig (die 3D-Icons schwenken mit 20 Bildern/s). Falls es ruckelt: `GameConfig.features.sideBar = false` → schlichte runde Knöpfe an denselben Plätzen (dann ohne rote Punkte) und mir Bescheid geben.
+
+## MEGA UPDATE – #94 Goldene Beläge und Gold-Glück-Upgrade
+
+Jeder normale Belag hat einen Gold-Wurf; er ist für dich golden, wenn deine Gold-Chance darüber liegt (1 %, mit Gem-Upgrade **Gold-Glück** bis 2 %). Goldene Beläge glitzern (nur für den Spieler, für den sie golden sind), geben beim Verkaufen den 10-fachen Wert und glitzern auch auf der Pizza in der Hand. Schalter: `GameConfig.features.goldenToppings`. Sound `GoldenTopping` in `src/shared/SoundList.luau` hat noch **keine ID** (Suchbegriffe stehen dort) – bitte eine passende „Roblox“-ID eintragen.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/GoldenToppings.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Admin-Panel → **Gold-Chance testen** 100 → praktisch alle Beläge auf dem Feld glitzern gold (Funken + warmes Licht). Einen einsammeln → Toast „✨ Goldener Belag: …! 10-facher Wert“, Sound (sobald ID eingetragen), Belag glitzert auch auf der Pizza in der Hand.
+- [ ] Am Ofen verkaufen → Toast „+… Münzen (✨ N× golden)“; Betrag = 10× Wert der goldenen + normale (z. B. Welt 1 mit leerer Pizza vergleichen).
+- [ ] **Gold-Chance testen** 0 → Glitzern verschwindet sofort von allen Feld-Belägen (bis auf die ~1 %, die bei dir ohnehin golden sind).
+- [ ] **Goldene Beläge auf die Pizza** (Belag ◀ ▶, Anzahl 5) → Pizza in der Hand zeigt glitzernde Beläge (nur bis Pizza voll), Verkaufen gibt 10×.
+- [ ] Shop (Gem-Tresen) → **Gold-Glück**: Anzeige „1 % Gold-Chance“ → nach Kauf „1,2 %“ (englisch „1.2%“); Welt-1-Shop bis Stufe 2, Welt 4 bis 4, Welt 7 bis 5 (2 %). Texte mit `Language = en` prüfen.
+- [ ] **Rebirths**: mit Gold-Glück Stufe ≥ 1 einen Rebirth machen (Münzen geben) → Gold-Glück-Stufe bleibt.
+- [ ] Lieferauftrag mit goldenem Belag derselben Sorte: beim Verkaufen am Ofen wird zuerst der goldene verkauft, der normale bleibt für den Auftrag.
+- [ ] 2 Spieler (Test → 2 Players), einer mit Gold-Chance 100 (Admin), der andere ohne: nur beim Admin glitzert alles; was der andere einsammelt, ist für ihn normal.
+- [ ] `GameConfig.features.goldenToppings = false` → kein Glitzern, Gold-Glück nicht im Shop, Admin-Aktionen weg. Danach wieder `true`.
+
+## MEGA UPDATE – #76 Einstellungs-Menü (Lautstärke, Grafik, Kamera, Ei-Animation, Codes-Feld)
+
+Neu: Kachel ⚙️ „Optionen“ in der Seitenleiste (ganz unten/hinten) öffnet das Einstellungs-Menü. Gespeichert pro Spieler im Spielstand (Feld `settings`). Schalter: `GameConfig.features.settings` (Codes-Feld zusätzlich `codes`). Client-API für spätere Tickets: `docs/ui-style.md` → „Einstellungen“.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Settings.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (PC-Ansicht):
+
+- [ ] Seitenleiste: Kachel „Optionen“ mit Zahnrad-Icon; Tippen öffnet das Menü „⚙️ Einstellungen“, zweites Tippen/X schließt es; andere Menüs schließen sich dabei. Output ohne rote Fehler.
+- [ ] Musik-Regler ziehen: Musik wird sofort leiser/lauter, Prozentzahl läuft mit. 🔊-Knopf → 🔇: Musik ganz aus, Regler wird grau; Regler wieder ziehen schaltet den Ton wieder ein.
+- [ ] Effekte-Regler: beim Loslassen kommt ein „Plopp“ in der neuen Lautstärke; Belag sammeln/verkaufen klingt entsprechend leiser. Stumm-Knopf schaltet alle Effekte (nicht die Musik) aus.
+- [ ] Grafik „Niedrig“: Nebel/Rauch/Gischt an den Inseln und Portal-Funken deutlich weniger, Gem-Glitzer (Sparkles) aus. „Hoch“: alles wie vorher.
+- [ ] „Ei-Animation überspringen“ AN, Ei öffnen (Admin-Panel: Gems/Münzen geben): Pet-Karten erscheinen sofort, ohne Wackeln und ohne weißen Blitz. AUS: Animation wie gewohnt.
+- [ ] „Bildschirm-Blitze“ AUS, Ei öffnen (Überspringen AUS): Animation ohne den weißen Blitz. „Kamera-Wackeln“ ist bisher nur ein Schalter (das Wackeln kommt mit Juice/Mythic-Ticket).
+- [ ] Codes-Feld: Code eintippen, „Einlösen“ (oder Enter) → „Wird geprüft …“, nach ~5 s „Codes gibt es bald!“ (die echte Code-Logik kommt mit #99). Leeres Feld → „Bitte einen Code eingeben.“
+- [ ] **Speichern:** ein paar Einstellungen ändern, Play beenden, neu starten → alles wie eingestellt (Studio braucht dafür „Enable Studio Access to API Services“). Admin-Panel „Spielstand zurücksetzen“ setzt auch die Einstellungen zurück.
+- [ ] Englisch (Attribut `Language` = `en` am Workspace): Menü komplett englisch („Settings“, „Music“, „Skip egg animation“ …).
+
+Handy (**Test → Device** z. B. iPhone 14 Landscape):
+
+- [ ] Als neuer Spieler steht Grafik auf „Niedrig“ (hervorgehoben). Auf „Hoch“ stellen → bleibt nach Rejoin „Hoch“.
+- [ ] Regler lassen sich mit dem Finger ziehen, ohne dass die Liste dabei scrollt; Menü scrollt auf kleinen Handys, alle Knöpfe ≥ Daumengröße.
+- [ ] Schalter `GameConfig.features.settings = false`: keine Kachel, alles auf Standard (Musik/Effekte 100 %); `codes = false`: Menü ohne Codes-Abschnitt.
+
+## MEGA UPDATE – #106 Spawn-Insel als Marktplatz, Update-Tafel und Weihnachts-Countdown
+
+Die Spawn-Insel hat jetzt Bänke um den Brunnen, 6 Laternen (Weg zur Brücke und neben dem Brunnen), Blumenbeete, eine Tafel „Neu im Update!“ links und ein Countdown-Schild „🎄 Weihnachts-Event startet in X Tagen“ rechts neben dem Spawn. Freigehalten (ohne Bäume/Deko) sind die Plätze für Glücksrad (#98), Händler-Stand (#107) und die zwei neuen Bestenlisten (#109): unsichtbare Anker `Workspace.SpawnIsland.Anchors.WheelAnchor`, `MerchantAnchor`, `Board4Anchor`, `Board5Anchor` (Attribut `ClearRadius`). Fenster „Was ist neu“ einmal pro Spieler. Schalter: `spawnMarketplace` (Tafel), `christmasCountdown`, `whatsNew`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/SpawnIsland.spec.luau`, `tests/SpawnMarket.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Spawn wie gewohnt auf dem gelben Spawn-Feld, Blick zum Brunnen; Tafel und Countdown stehen links/rechts schräg davor, nichts steht im Weg (zum Brunnen, zur Brücke, zum Portal laufen).
+- [ ] Tutorial-Pfeil führt weiter über die Brücke zu Welt 1; Portal auf der Spawn-Insel funktioniert (Reisen in eine freigeschaltete Welt und zurück).
+- [ ] Bänke stehen außerhalb des Brunnen-Rings, Laternen leuchten, Blumen ohne Kollision; die drei Bestenlisten zeigen weiter ihre Einträge.
+- [ ] Im Explorer: `SpawnIsland/Anchors` hat 4 Anker, rundherum (Radius `ClearRadius`) keine Bäume/Deko. Rad-Platz rechts hinten, Händler links hinten, Board4/Board5 links/rechts neben der mittleren Bestenliste – passt dir die Lage? Sonst `GameConfig.islands.spawnLayout.reserved` anpassen.
+- [ ] Tafel: Titel „Neu im Update!“, Liste mit 8 Zeilen lesbar. Mit `Language = en` englisch. Nah ran → Prompt „Lesen“ (E) → Fenster „Was ist neu“ öffnet sich.
+- [ ] Countdown zeigt heute die richtige Zahl (z. B. am 25.11. „in 23 Tagen“), englisch „Christmas event starts in 23 days“. Ab 18.12. ist das Schild weg (nur per Code-Test geprüft; am 17.12. steht „startet morgen!“).
+- [ ] Neuer Spieler (Admin-Panel → **Spielstand zurücksetzen**, Rejoin): Fenster „Was ist neu“ kommt erst nach dem Tutorial und nach dem Login-Kalender (nicht darüber). „Los geht's!“ schließt es; Rejoin → kommt nicht wieder.
+- [ ] Admin-Panel → **„Was ist neu“ wieder zeigen**, Rejoin → Fenster kommt nach ~3 s wieder.
+- [ ] Handy (Device-Emulation): Fenster passt auf den Bildschirm (scrollt notfalls), Knöpfe gut drückbar.
+- [ ] Schalter testen: `spawnMarketplace = false` → Tafel weg; `christmasCountdown = false` → Countdown-Schild weg; `whatsNew = false` → kein Fenster, kein Prompt. Danach wieder `true`.
+
+## MEGA UPDATE – #81 Seltenheit „Geheim“, Geheim-Pets und globale Nachricht
+
+Neue Seltenheit **Geheim** (türkis) über Mythisch: je Welt 1–7 ein Geheim-Pet (Mozzarella-Geist, Vogelscheuchen-Rabe, Schatz-Oktopus, Polarlicht-Wolf, Obsidian-Drache, Lebkuchen-Golem, Schwarzloch-Katze), eigener Wurf 1 : 20.000 pro Ei, mit Glücks-Trank 1 : 10.000. Beim Schlüpfen: Nachricht auf **allen** Servern (MessagingService, pro Server max. 5 pro Minute). Ab Legendär: Bildschirm-Färbung + Lichtstrahlen; Geheim: lange, dunkle Spannungs-Animation, „🤫 GEHEIM!“. Schalter: `secretPets` (Wurf, Admin-Aktionen), `secretAnnouncement` (Banner/Nachricht). Sound `Secret` in `src/shared/SoundList.luau` hat noch **keine ID** (Suchbegriffe stehen dort).
+
+Vorher: `lune run test` → alle grün (u. a. `tests/SecretPets.spec.luau`, `tests/SecretAnnounce.spec.luau`).
+
+**Modelle importieren** (einmalig): `assets/models/pets/` → MozzarellaGhost, ScarecrowRaven, TreasureOctopus, AuroraWolf, ObsidianDragon, GingerbreadGolem, BlackHoleCat (`.fbx`) wie die übrigen Pets nach `ReplicatedStorage.GameAssets.Models.Pets` (Vorschau aller 7: `assets/previews/pets/SecretPets.png`). Ohne Import: türkiser Platzhalter-Ball.
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Ei-Vorschau (Welt 1, beide Eier): letzte Zeile „??? (Geheim)“ mit schwarzem „?“-Bild und „1 : 20.000“; Glücks-Trank trinken → „1 : 10.000“. Englisch: „1 in 20,000“.
+- [ ] Admin-Panel → **Geheim-Pet geben** (Welt ◀ ▶) → Pet im Inventar, türkis, Bonus doppelt so hoch wie das beste Pet der Welt; ausrüsten → 3D-Modell folgt (nach Import).
+- [ ] Admin-Panel → **Geheim-Chance testen** 100 → Ei öffnen: Bildschirm wird dunkel, Ei färbt sich türkis und wackelt ~3 s länger, türkiser Blitz, Lichtstrahlen drehen sich, „🤫 GEHEIM!“ über der Karte, Karte bleibt 7 s. Danach **0** → wieder normale Eier.
+- [ ] „3 öffnen“ mit Geheim-Chance 100 → 3 Geheim-Karten, Effekte einmal.
+- [ ] Legendär/Mythisch schlüpfen (Glücks-Trank, Admin „Pet geben“ zählt nicht – echtes Ei nötig, ggf. viele Münzen geben): Färbung in Orange/Pink + Lichtstrahlen, normale Länge. Gewöhnlich–Episch: wie bisher.
+- [ ] Banner oben unter den Meldungen: „🌟 Name hat Mozzarella-Geist geschlüpft! (Geheim)“ mit Pet-Bild, läuft nach 6 s raus; nichts überdeckt Münzen/Pizza-Balken.
+- [ ] **2 Server** (Test-Experience, veröffentlicht; in Studio geht MessagingService nur eingeschränkt): auf Server A mit Geheim-Chance 100 ein Ei öffnen → Banner erscheint auf Server B (Handy/zweites Konto). Im Output keine „publish failed“-Warnung.
+- [ ] Drossel: auf Server A schnell 6× schlüpfen (Geheim-Chance 100) → auf A alle 6 Banner nacheinander (max. 3 in der Warteschlange), auf B höchstens 5 pro Minute; Output „throttled“ beim 6.
+- [ ] ⚙️ → Bildschirm-Blitze **aus** → bei Geheim/Legendär kein Blitz, keine Färbung, keine Strahlen; die lange Geheim-Animation und „GEHEIM!“ bleiben. ⚙️ → Ei-Animation überspringen **an** → Karten sofort (auch bei Geheim keine Spannungs-Phase), Färbung/Strahlen/„GEHEIM!“ (bei Blitzen an) trotzdem.
+- [ ] `GameConfig.features.secretAnnouncement = false` → kein Banner, Schlüpfen geht. `secretPets = false` → keine Geheim-Zeile in der Vorschau, Admin-Aktionen weg, kein Geheim-Wurf. Danach wieder `true`.
+
+## MEGA UPDATE – #78 Welten-Menü mit Karten und 3D-Vorschau
+
+Neu: Das Portal-Menü (und die Welten-Kachel der Seitenleiste) zeigt jede Welt aus `GameConfig.worlds` als Karte mit kleiner, schwenkender 3D-Insel (Farben aus dem Insel-Thema, Wahrzeichen-Modell; fehlt das Modell oder das Thema – z. B. die Welten 8–15, bis ihre Modelle kommen – eine Ersatzform in der Weltfarbe). Gesperrte Karten sind dunkel, mit 🔒 und dem, was noch fehlt („Erst Strand“, „2 Rebirths“, „5 Mio Münzen“ – jeweils der fehlende Rest, direkt aus den Regeln). Schalter: `GameConfig.features.worldMenu`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/WorldMenu.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (Admin-Panel #74):
+
+- [ ] Neuer Spielstand (Admin: **Fortschritt zurücksetzen**), ins Portal der Spawn-Insel laufen: Titel „🌍 Welten“, darunter „1/7 offen“; 3 Karten pro Reihe, jede mit Nummer oben links, 3D-Insel und Namen. Welt 1 zeigt „📍 Du bist hier“ bzw. „Reisen“. Output ohne rote Fehler.
+- [ ] Gesperrte Karten: dunkel mit 🔒; Bauernhof „Es fehlt: … Münzen“, Strand „Erst Bauernhof“ + Münzen, Vulkan zusätzlich „1 Rebirth“, Weltraum „2 Rebirths“.
+- [ ] Admin: **Münzen geben** 1500 im Portal stehend → Bauernhof-Karte wechselt sofort auf grün „Am Tor freischalten / 1.500 Münzen“. Am Tor kaufen, zurück ins Portal: Bauernhof offen mit „Reisen“, Reisen klappt.
+- [ ] Admin: **Rebirths setzen** 1 → Vulkan zeigt nur noch die fehlenden Münzen (und ggf. „Erst Eisberge“), Weltraum „1 Rebirth“.
+- [ ] Welten-Kachel irgendwo auf der Insel: dieselben Karten mit „Zum Reisen in ein Portal stellen“, ohne „Reisen“-Knöpfe, offene Welten mit „✅ Offen“. Admin **Münzen geben** bei offenem Menü → fehlende Münzen werden innerhalb ~1 s weniger. X schließen, Kachel erneut → geht wieder auf.
+- [ ] 3D-Vorschau: mit importierten Modellen stehen Windmühle, Leuchtturm, Eisgipfel, Vulkan, Torte, Rakete bzw. Riesenpizza auf den Inseln; ohne Import eine runde Ersatzform in Weltfarbe. Schwenkt sanft, ruckelt nicht.
+- [ ] Mit `Language = en`: „🌍 Worlds“, „Missing:“, „2 rebirths“, „5M coins“, „First Farm“, „Unlock at the gate“, englische Weltnamen.
+- [ ] Handy (iPhone SE / iPhone 14 Landscape): Menü füllt fast den Bildschirm, Karten scrollen senkrecht bis Welt 7 (später 15), „Reisen“ gut mit dem Daumen drückbar, nichts abgeschnitten.
+- [ ] `GameConfig.features.worldMenu = false` → alte Liste mit einem Knopf pro Welt wie vorher. Danach wieder `true`.
+- [ ] Sobald die Welten 8–15 (#82–#89) in der Config sind: alle 15 Karten da, auch ohne importierte Modelle (Ersatzform).
+
+## MEGA UPDATE – #79 Kamerafahrt beim ersten Betreten einer Welt
+
+Neu: Beim ersten Betreten einer Welt (über die Brücke oder per Portal) fliegt die Kamera ca. 3,5 s im Bogen über die Insel und gleitet zurück hinter den Charakter. Dazu großer Welt-Name, „Neue Welt!“ und die in dieser Welt neuen Beläge (3D-Modell, ohne Modell farbiger Kreis mit Anfangsbuchstabe). Einmal pro Spieler und Welt (Feld `seenWorldIntros`, bleibt beim Rebirth). Nicht in der Start-Welt (Pizzeria-Garten, dort läuft das Tutorial). Dauer: `GameConfig.worldIntro.seconds`. Schalter: `GameConfig.features.worldIntro`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/WorldIntro.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (PC-Ansicht):
+
+- [ ] Admin-Panel: „Welten freischalten (bis)“ → Bauernhof, über die Brücke in den Bauernhof laufen: Schwarze Kino-Balken, weißer Blitz, Kamera fliegt um die Insel, „Neue Welt!“ + „Bauernhof“ groß, darunter „Neue Beläge“ mit Zwiebel, Paprika, Mais, Schinken (nacheinander aufploppend). Danach normale Kamera hinter dem Charakter, Laufen geht wieder. Output ohne rote Fehler.
+- [ ] Während der Fahrt kann man nicht laufen. Klick irgendwohin (oder eine Taste) → sofort zurück zur normalen Kamera. Unten steht „Klicken zum Überspringen“.
+- [ ] Zurück in den Pizzeria-Garten und wieder in den Bauernhof: **keine** zweite Fahrt. Stop, erneut Play (Rejoin): auch nach dem Respawn im Bauernhof keine Fahrt.
+- [ ] Portal: Admin-Panel → bis Strand freischalten, im Portal „Strand“ wählen: Fahrt startet nach dem Teleport über dem Strand und endet hinter dem Charakter am Ankunftspunkt (nicht an der alten Stelle).
+- [ ] Admin-Panel „Welt-Intros wieder zeigen“: die Fahrt der aktuellen Welt startet nach ~0,5 s erneut (zum Testen). Zweimal hintereinander → „NotSeen“.
+- [ ] Einstellungen: „Kamera-Wackeln“ AN → kurzes leichtes Rütteln am Anfang; AUS → ganz ruhige Fahrt. „Bildschirm-Blitze“ AUS → kein weißer Blitz am Anfang.
+- [ ] Welten 4–7 (Admin-Panel: Rebirths setzen 2, Welten freischalten bis Weltraum): jede Welt zeigt ihren Namen und die eigenen 3 neuen Beläge, die Kamera schaut auf die richtige Insel.
+- [ ] Sprache Englisch: „New world!“, „Farm“, „New toppings“ mit englischen Belag-Namen, „Click to skip“.
+- [ ] Handy-Ansicht (Device-Emulator): Tippen überspringt, Text „Tippen zum Überspringen“, Belag-Karten passen in eine Reihe, Welt-Name nicht abgeschnitten.
+- [ ] Schalter `features.worldIntro = false`: keine Fahrt, Admin-Aktion nicht im Panel.
+
+## MEGA UPDATE – #80 Pets verschmelzen (Gold, Regenbogen) und Shiny
+
+5 gleiche Pets → 1 **Gold** (Bonus ×2,5), 5 gleiche Gold → 1 **Regenbogen** (×6), immer erfolgreich. **Shiny** 1 : 200 pro geschlüpftem Pet (+50 %, auch als Gold/Regenbogen), Glücks-Trank ×2. Schalter: `petMerge` (Verschmelzen, Knöpfe, roter Punkt), `shinyPets` (Wurf, Admin-Shiny-Chance). Sounds `Shiny` und `Merge` in `src/shared/SoundList.luau` haben noch **keine ID** (Suchbegriffe stehen dort).
+
+Vorher: `lune run test` → alle grün (u. a. `tests/PetVariants.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin; ggf. Admin „Upgrade-Stufe setzen“ InventorySpace/PetSlots max):
+
+- [ ] Admin → **Pet mit Variante geben** (Pet, Variante Normal, Shiny Nein, Anzahl 5) → Pets-Kachel bekommt den **roten Punkt**; im Pet-Menü auf jeder Karte „Vergolden (5/5)“ in Gold. Mit 3 Pets: „Vergolden (3/5)“ grau, Tippen tut nichts.
+- [ ] „Vergolden (5/5)“ tippen → 5 Pet-Bilder fliegen in die Mitte, goldener Blitz, große Karte „Gold-… entstanden! +… %“, Sound `Merge`. Danach: 1 Gold-Pet mit goldenem Rahmen, Bonus = 2,5 × Grundbonus, roter Punkt weg.
+- [ ] Ausgerüstete mitverschmelzen: 5 gleiche, 2 davon ausrüsten → verschmelzen → das neue Gold-Pet ist ausgerüstet (folgt dir, leuchtet golden), die Zusammenfassung „Bonus“ oben stimmt.
+- [ ] Admin → 5× Gold geben → „Regenbogen (5/5)“ → Regenbogen-Pet: bunter Rahmen, folgendes Pet leuchtet in wechselnden Farben, Name „Regenbogen-…“ über dem Pet; Regenbogen-Karte hat keinen Verschmelzen-Knopf.
+- [ ] Admin → **Shiny-Chance testen** 100 → Ei öffnen: goldener Kartenrahmen, „✨ Name“, Seltenheit „· ✨ Shiny“, Bonus +50 %, großes „✨ SHINY!“, goldener Blitz, Karte bleibt ~5 s; folgendes Shiny-Pet funkelt. Danach **0** → wieder normal.
+- [ ] Shiny + Geheim (Geheim-Chance 100 und Shiny-Chance 100) → Titel „🤫 GEHEIM!  ✨ SHINY!“.
+- [ ] 1 Shiny + 4 normale gleiche verschmelzen → Ergebnis „✨ Gold-…“ (Shiny bleibt erhalten).
+- [ ] **Beste ausrüsten** mit einem Regenbogen-Pet eines schwachen Pets und stärkeren normalen Pets → wählt nach echtem Bonus (Karte zeigt effektiven Bonus).
+- [ ] ⚙️ Ei-Animation überspringen **an** → Verschmelzen zeigt sofort das Ergebnis (kein Zusammenflug); Bildschirm-Blitze **aus** → kein goldener Blitz (Verschmelzen und Shiny-Schlüpfen).
+- [ ] Löschen-Modus: keine Verschmelzen-Knöpfe auf den Karten; Löschen-Frage nennt „Gold-…“ und den echten Bonus.
+- [ ] Handy: Pet-Karten mit Knopf gut tippbar, Knopf-Text passt (auch Englisch „Make gold (5/5)“).
+- [ ] Rejoin → Gold/Regenbogen/Shiny bleiben erhalten.
+- [ ] `GameConfig.features.petMerge = false` → keine Knöpfe, kein roter Punkt, Server lehnt ab; vorhandene Gold-Pets behalten ihren Bonus. `shinyPets = false` → keine Shinys mehr, Admin-Shiny-Chance weg. Danach wieder `true`.
+
+## MEGA UPDATE – #90 Pet-Level
+
+Ausgerüstete Pets sammeln **1 XP pro Sekunde Spielzeit** (Server-Takt alle 10 s), Level 1–10, **+2 % Bonus pro Level über 1** (Lv. 10 = ×1,18 auf den effektiven Bonus, auch mit Gold/Regenbogen/Shiny). Bis Lv. 10 ca. 5,2 h (`GameConfig.petLevels.xpToNext`). Verschmelzen übernimmt das **höchste Level** (und dessen XP). Schalter: `petLevels`. Sound `PetLevelUp` in `src/shared/SoundList.luau` hat noch **keine ID** (Suchbegriffe stehen dort).
+
+Vorher: `lune run test` → alle grün (u. a. `tests/PetLevels.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Pet ausrüsten, Pet-Menü öffnen → Karte zeigt oben rechts **„Lv. 1“** und unter dem Bild einen blauen XP-Balken, der alle ~10 s etwas wächst (nicht ausgerüstete Pets: Balken bleibt stehen).
+- [ ] Admin → **Pet-Level setzen** (Pet-Level 9, Alle Pets Nein) → ausgerüstete Pets zeigen „Lv. 9“, Bonus auf der Karte und „Bonus“ oben steigen um 16 %. Nicht ausgerüstete bleiben gleich.
+- [ ] Admin → Pet-Level setzen **10** → goldenes Badge **„Lv. 10 MAX“**, voller goldener Balken, Bonus = Grundbonus × 1,18.
+- [ ] Level-up live: Admin → Pet-Level setzen **1**, dann **Pet-XP geben** 4 Minuten → Balken fast voll (240/300); nach ~60 s Toast **„⬆ Katze ist jetzt Level 2!“** (Sound `PetLevelUp`, falls ID eingetragen). Pet-Level setzen **9** + Pet-XP geben **79** → nach ~60 s Toast „⭐ … hat Level 10 erreicht – Maximum!“. (Pet-XP geben selbst zeigt keinen Toast, nur der Spielzeit-Takt.)
+- [ ] **Beste ausrüsten** mit zwei gleichen Pets, eines auf Lv. 10 (Admin „Alle Pets Ja“ und dann das andere wieder neu geben) → das Lv.-10-Pet wird gewählt.
+- [ ] Verschmelzen: 5 gleiche geben, 1 davon ausrüsten, Pet-Level setzen 7 → „Vergolden (5/5)“ → Ergebnis-Karte „Gold-… entstanden! +… % · Lv. 7“, das Gold-Pet hat „Lv. 7“.
+- [ ] Handy: Badge überdeckt weder Name noch ✨ (Shiny-Pet mit Level ansehen), Englisch „Lv. 3“.
+- [ ] Rejoin → Level und XP-Balken bleiben erhalten.
+- [ ] `GameConfig.features.petLevels = false` → kein Badge/Balken, kein XP, Bonus ohne Level, Admin-Aktion weg. Danach wieder `true`.
+
+## MEGA UPDATE – #91 Pet-Verwaltung
+
+Neu im Pet-Menü und im Ei-Panel: **Detailkarte** (Pet antippen: großes 3D-Pet, Bonus, Seltenheit/Variante/Shiny, Level, Welt, „Gefunden am …“, „Du hast n× …“) mit Ausrüsten, **🔒 Sperren** und Löschen, **Umbenennen** (max. 20 Zeichen, Server filtert mit TextService), **Auswahl-Modus** zum Mehrfach-Löschen („Löschen“ → Karten antippen → „🗑 Löschen (n)“), **3 Pet-Teams** (Team-Knöpfe über der Liste, „💾 Speichern“), **Auto-Delete** im Ei-Panel (Pet-Zeile antippen → Seltenheit wird beim Schlüpfen gelöscht, 🗑-Kästchen rechts; Geheim nie, Shiny nie). Gesperrte Pets werden nie gelöscht, auto-gelöscht oder verschmolzen. Schalter: `petDetails`, `petLock`, `petRename`, `petMultiDelete`, `petTeams`, `petAutoDelete`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/PetManagement.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin), zuerst Admin **Upgrade setzen** InventorySpace auf Max und **Pet geben** ein Welt-1-Pet 6× und ein anderes gewöhnliches 3× (unten „Katze“/„Hamster“ genannt):
+
+- [ ] Pet-Menü: Pet antippen → **Detailkarte** statt sofort ausrüsten: 3D-Pet groß, Name, Seltenheit in Farbe, Bonus, „Lv. 1 · 0/300 XP“, „Welt: Pizzeria-Garten“ (bzw. die richtige Welt), „Gefunden am 25. November 2026“ (heutiges Datum), „Du hast 6× Katze“. „Ausrüsten“ → Pet folgt, Knopf wird „Ablegen“. X schließt die Karte. Output ohne rote Fehler.
+- [ ] **🔒 Sperren** → Knopf wird gold „🔓 Entsperren“, Name „🔒 Katze“, im Menü 🔒 auf der Karte, kein „Vergolden“-Knopf auf dieser Karte, Vergolden zählt nur noch 5/5 statt 6/5. „Löschen“ auf der Detailkarte → grau, Hinweis „Gesperrte Pets kann man nicht löschen!“.
+- [ ] **Umbenennen**: „Mietzi“ eintippen → „✏ Name“ → „Name wird geprüft …“, nach ~1 s heißt das Pet auf Karte, Detailkarte und **Namensschild über dem Pet** (ausgerüstet) „Mietzi“; die Detailkarte zeigt darunter „Katze“. Ein Schimpfwort → kommt als „####“ an. Leeres Feld + „✏ Name“ → wieder „Katze“. 21 Zeichen → „Dieser Name geht nicht …“. (In Studio filtert TextService oft nicht – im Live-Test noch einmal prüfen.)
+- [ ] **Mehrfach-Löschen**: „Löschen“ → Titel „Pets zum Löschen auswählen“, Karten zeigen „Auswählen“, gesperrte „🔒 Gesperrt“ (Tippen wackelt nur). 3 Hamster antippen → weiße Hülle mit ✓, roter Rahmen, Knopf „🗑 Löschen (3)“ → Frage „3 Pets wirklich löschen?“ → „Löschen“ → weg, Modus beendet. „Behalten“ bricht ab.
+- [ ] **Teams**: 2 Pets ausrüsten → „Team 1 +“ antippen → wird „Team 1 (2)“ grün. Anderes Pet ausrüsten → Team 1 orange. „💾 Speichern“ → alle Knöpfe gelb „💾 Team n“ → Team 2 antippen → gespeichert. Team 1 antippen → genau die 2 Pets sind ausgerüstet, Team 1 grün. Ein Team-Pet löschen → Team zählt eins weniger. 5 gleiche aus einem Team vergolden → das Gold-Pet steht im Team.
+- [ ] **Auto-Delete**: am Ei stehen → Hinweis „Pet antippen = Seltenheit beim Schlüpfen löschen 🗑“. Zeile „Gewöhnlich“ antippen → rotes 🗑-Kästchen, Zeile blasser (alle Pets dieser Seltenheit). Admin **Münzen geben**, mehrmals öffnen → Gewöhnliche erscheinen in der Animation grau mit rotem Stempel „🗑 Auto-gelöscht“ und sind **nicht** im Inventar, andere schon. Geheim-Zeile hat kein Kästchen. Nochmal antippen → Häkchen weg. Rejoin → Häkchen bleiben.
+- [ ] Admin **Shiny-Chance testen** 100 + Gewöhnlich angehakt → Shiny-Gewöhnliche bleiben trotzdem (kein Stempel).
+- [ ] Handy: Detailkarte scrollt bei kleiner Höhe, Team-Knöpfe und „💾 Speichern“ passen in eine Zeile, Ei-Panel-Zeilen mit Kästchen gut zu treffen; Englisch: „Lock“, „Select pets to delete“, „Team 1 (2)“, „Found on November 25, 2026“.
+- [ ] Rejoin → Schlösser, Namen, Teams, Auto-Delete und „Gefunden am“ bleiben. Rebirth (Admin **Rebirths setzen** bzw. echter Rebirth) → alles bleibt.
+- [ ] Schalter einzeln `false` (danach wieder `true`): `petDetails`/`petLock`/`petRename` alle aus → Tippen rüstet wieder direkt aus; `petLock` aus → keine 🔒, Löschen geht wieder; `petMultiDelete` aus → altes Einzel-Löschen mit Frage; `petTeams` aus → keine Team-Zeile; `petAutoDelete` aus → keine Kästchen, nichts wird gelöscht.
+
+## MEGA UPDATE – #98 Glücksrad
+
+Neu: 3D-Glücksrad auf dem freien Platz rechts hinten auf der Spawn-Insel (`SpawnIsland/LuckyWheel` am `WheelAnchor`): Holzständer, Goldrand mit 16 blinkenden Lichtern, 8 farbige Felder mit Beschriftung, roter Zeiger oben, Schild „🎡 Glücksrad“. Kachel 🎡 „Glücksrad“ in der Seitenleiste öffnet dasselbe Menü von überall. 1 Gratis-Drehung pro deutschem Tag + 1 nach 30 min Tages-Spielzeit, sonst 25 Gems. Felder: 5/15 min Einkommen als Münzen, 5/10/25 Gems, 1/2 Tränke, Jackpot 100 Gems + 3 Tränke (2 %). Der Server würfelt, Gewinne sind sofort gutgeschrieben. Sounds `WheelTick`/`WheelWin` in `src/shared/SoundList.luau` haben noch **keine ID** (Suchbegriffe stehen dort). Schalter: `luckyWheel`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/LuckyWheel.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Rad steht auf dem Platz rechts hinten, zur Inselmitte gedreht, nicht in Bäumen/Wegen; Felder sitzen sauber als Kreis (keine verdrehten Keile, keine Lücken), Beschriftungen lesbar (außen = oben), Lichter blinken abwechselnd. Output ohne rote Fehler.
+- [ ] Seitenleiste: Kachel „Glücksrad“ mit rotem Punkt und „Gratis!“. Tippen → Menü: links das Rad in 3D (gleiche Farben, Beschriftungen auf den Feldern), rechts 8 Zeilen mit Farbe, Gewinn (Münzen = Zahl passend zum Einkommen) und Chance (24 %, …, Jackpot 2 %), darunter „Gratis-Drehungen heute: 1/1“ und grüner Knopf „Gratis drehen!“.
+- [ ] Am Rad: Prompt „Drehen“ (E) bzw. Klick auf das Rad → Menü geht auf.
+- [ ] „Gratis drehen!“ → Rad im Menü **und** das große Rad drehen sich ~4,5 s mit Ticks (sobald die ID gesetzt ist), Lichter laufen schnell, Zeiger landet im Gewinnfeld, Text „Gewonnen: +…“, Gems/Münzen/Tränke stimmen. Roter Punkt weg, Knopf jetzt orange „Drehen: 25“ + Gem-Symbol, Status „Noch 29:xx spielen: 1 Gratis-Drehung mehr“ (zählt runter).
+- [ ] Ohne 25 Gems: Knopf grau, Drücken → „Nicht genug Gems!“. Admin **Gems geben** 100 → Knopf orange, Drehen kostet 25 Gems.
+- [ ] Nach 30 min Spielzeit heute (oder Admin **Tage vorspulen** 1 und dann 30 min spielen): roter Punkt kommt wieder, eine Gratis-Drehung mehr.
+- [ ] Admin-Panel → **Gratis-Drehungen zurücksetzen** → roter Punkt und „Gratis drehen!“ sofort wieder da. Admin **Tage vorspulen** 1 → ebenfalls neue Gratis-Drehung.
+- [ ] Jackpot sehen: mehrmals per Admin zurücksetzen und drehen (2 %) – oder einfach glauben; bei Jackpot „JACKPOT!“ groß + goldener Blitz. ⚙️ → Bildschirm-Blitze **aus** → kein Blitz.
+- [ ] Zweiter Spieler (Test → 2 Players): dreht Spieler A, bleibt das Rad bei Spieler B stehen.
+- [ ] Mit `Language = en`: „Lucky wheel“, „Spin for free!“, „Spin: 25“, Feld-Beschriftungen „🪙 5 min“, Englische Gewinne.
+- [ ] Handy (Device-Emulation): Menü passt (schrumpft), Knopf gut drückbar; Kachel liegt ggf. im „Mehr“-Fenster, dann hat „Mehr“ den roten Punkt.
+- [ ] Rejoin → verbrauchte Gratis-Drehung bleibt verbraucht; nächster Tag (nach Mitternacht deutscher Zeit) → wieder gratis.
+- [ ] `GameConfig.features.luckyWheel = false` → kein Rad auf der Insel, keine Kachel, Admin-Aktion weg. Danach wieder `true`.
+
+## MEGA UPDATE – #97 Tägliche und wöchentliche Quests
+
+Neu: Kachel 📜 „Quests“ in der Seitenleiste (nach Rebirth/Welten) mit rotem Punkt, sobald eine Quest oder die Bonus-Truhe abholbereit ist, und Beschriftung „x/3“. Täglich 3 Quests (neu um 0 Uhr deutsche Zeit), Bonus-Truhe (20 Gems + 1 Trank) für alle 3, 1 Gratis-Neuwürfeln pro Tag (dann 10 Gems), 7 Bonus-Truhen am Stück = Serien-Truhe (100 Gems + Mega-Trank; solange es den Mega-Trank nicht gibt, ein zufälliger Trank). Wöchentlich 3 größere Quests (30 Gems, neu Montag 0 Uhr). Schalter: `GameConfig.features.dailyQuests` / `weeklyQuests`. Glücksrad-Quests („Drehe 2× am Glücksrad“) zählen jede Drehung (#98); Truhen-Quests erscheinen erst, wenn #100 seine Fortschritts-Quelle eingetragen hat. Sound `QuestDone` in `src/shared/SoundList.luau` hat noch **keine ID** (Suchbegriffe stehen dort) – bitte eine passende „Roblox“-ID eintragen.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Quests.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Kachel „Quests“ öffnen → 3 Tagesquests mit Fortschrittsbalken, Belohnung (8 Gems oder 1 Trank), Knopf „🎲 Gratis“; darunter Bonus-Truhe (🔒), „🔥 Serie 0/7 Tage“, 3 Wochenquests; Überschriften zeigen „neu in … h … min“ bzw. „… T … h“.
+- [ ] Eine Quest spielen (z. B. Beläge sammeln / Pizza verkaufen / Ei öffnen) → Balken und „x/y“ steigen live mit.
+- [ ] „🎲 Gratis“ bei einer Quest → andere Quest-Art, Knopf zeigt danach „🎲 10 💎“; erneut würfeln zieht 10 Gems ab (ohne Gems: „Nicht genug Gems.“).
+- [ ] Admin-Panel → **Quest abschließen** (Art Täglich, Quest 1) → Sound (sobald ID eingetragen), Kachel hüpft, roter Punkt, Beschriftung „1/3“; im Menü „Abholen“ → Gems/Trank kommen an, Punkt verschwindet.
+- [ ] Quest 2 und 3 abschließen und abholen → Bonus-Truhe „Öffnen“ → 20 Gems + 1 Trank, Serie 1/7.
+- [ ] Serie testen: **Tage vorspulen** 1 → neue Tagesquests (Wochenquests bleiben, außer der Montag wird überschritten); alle 3 abschließen + Truhe → Serie 2/7. Das bis 7/7 wiederholen → Toast „Serien-Truhe! +100 Gems + …“. **Tage vorspulen** 2 ohne Truhe → Serie 0/7.
+- [ ] **Tage vorspulen** 7 → neue Wochenquests. **Quest abschließen** (Wöchentlich, 1) → „Abholen“ gibt 30 Gems.
+- [ ] **Quests neu würfeln** → sofort neue Tages- und Wochenquests, Gratis-Würfeln wieder da.
+- [ ] Rebirth machen → Quests und Fortschritt bleiben; neue Quests danach haben Mengen für Welt 1.
+- [ ] Welt freischalten, während „Schalte eine neue Welt frei“ aktiv ist → Quest fertig. Liefer-, Verschmelzen- und Goldbelag-Quests ebenso prüfen, wenn sie gezogen werden (sonst neu würfeln).
+- [ ] Rejoin → Quests und Fortschritt sind gespeichert. Mit `Language = en` die englischen Texte ansehen.
+- [ ] Handy-Ansicht (Device-Emulator): Menü scrollt, Knöpfe ≥ 60 px, nichts abgeschnitten.
+- [ ] `GameConfig.features.dailyQuests = false` → keine Kachel, Admin-Aktionen weg. Danach wieder `true`.
+
+## MEGA UPDATE – #82 Welt 8 Atlantis
+
+Erste der 8 neuen Welten: versunkene Insel mit Sandboden, Korallen-Riff als Rand, Glasbrücke, versunkenem Tempel mit leuchtender Perle (Wahrzeichen), Korallen, Seetang, Ruinen-Säulen, aufsteigenden Blasen und blauen Lampen (alles per Skript, ~340 Teile, kein Import nötig). 3 Beläge (Seetang, Perlen-Kapern, Tintenfisch-Ringe), Atlantis-Ei mit 6 Pets (Seetang-Schnecke, Blasen-Kugelfisch, Kapern-Clownfisch, Laternen-Anglerfisch, Perlen-Mantarochen, Poseidon-Seedrache), Geheim-Pet Perlenkönig-Otter, Atlantis-Shop. Braucht **2 Rebirths** + 150 Mio Münzen (Preise vorläufig, #108). Wetter „Blasen-Sturm“ steht nur in der Config (#105 baut es). Musik `Music_Atlantis` in `src/shared/SoundList.luau` hat noch **keine ID** (Suchbegriffe stehen dort). Vorschau: `assets/previews/worlds/Atlantis.png`, Insel: `assets/previews/islands/World8_*.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/WorldDeco.spec.luau`, `tests/WorldModels.spec.luau`, `GameConfig new worlds`).
+
+**Modelle importieren** (einmalig, **eine Datei für die ganze Welt**):
+
+- [ ] In **ReplicatedStorage → GameAssets → Models** einen **Folder** `Worlds` anlegen (einmalig für alle neuen Welten).
+- [ ] **Home → Import 3D** → `assets/models/worlds/Atlantis.fbx` → *Rig Type* = **No Rig**, *Insert Using Scene Position* = aus → **Import**.
+- [ ] Das importierte Model `Atlantis` nach `Models/Worlds` ziehen. Darin müssen 11 Models liegen: `Seaweed`, `PearlCapers`, `SquidRings`, `KelpSnail`, `BubblePufferfish`, `CaperClownfish`, `LanternAnglerfish`, `PearlMantaRay`, `PoseidonSeaDragon`, `PearlKingOtter`, `AtlantisEgg` (MeshParts darin heißen `Top_…`, `Pet_…`, `Egg_…`, Endungen wie `.001` sind ok). **Namen nicht ändern.** Kontrolle in der Command Bar: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.Atlantis:GetChildren())` → **11**.
+- [ ] Falls Studio die Hierarchie flach importiert (nur MeshParts, keine 11 Models): hier notieren – dann baut die Cloud-Sitzung zusätzlich Einzeldateien.
+
+Ohne Import läuft alles: Beläge sind farbige Scheiben, Pets Kugeln in Seltenheitsfarbe, das Ei eine blaue Kugel mit Punkten – die Insel samt Deko ist komplett da.
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 8 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 2 → **Welt freischalten** bis Weltraum, dann zum Tor von Atlantis: Preisschild 150 Mio; mit **Münzen geben** kaufen → Tor offen. Mit 1 Rebirth: Tor sagt „Ab 2 Rebirths“.
+- [ ] Insel ansehen: Sand-Boden, Korallen-Riff am Rand, Glasbrücke hinein, hinten links Tempel mit Säulen und leuchtender Perle in der Muschel, überall Korallen, Seetang, Säulen (stehend, abgebrochen, umgefallen), 4 blaue Lampen, Blasen steigen auf. Nichts steht auf Weg, Feld oder vor den Stationen; man bleibt nicht an Deko hängen (nur stehende Säulen und Lampen-Steine sind fest).
+- [ ] Belagfeld: Seetang, Perlen-Kapern, Tintenfisch-Ringe sammeln und am Ofen verkaufen; Namen im Pizza-Menü/Toast in Deutsch und Englisch.
+- [ ] Atlantis-Ei (nur ein Ei-Stand, am zweiten Platz steht nichts): Vorschau mit 6 Pets + „??? (Geheim)“; öffnen. **Geheim-Pet geben** → Welt Atlantis → Perlenkönig-Otter.
+- [ ] Atlantis-Shop: Upgrades wie im Riesigen Shop, Tränke am Gem-Tresen.
+- [ ] Portal: Atlantis in der Liste, Teleport klappt; Telefon/Lieferwagen funktionieren mit Atlantis-Belägen.
+- [ ] ⚙️ → Grafik **Niedrig** → Korallen-Spitzen, Seetang-Nebenhalme, Säulen-Köpfe und Lampen-Kugeln verschwinden, weniger Blasen; **Hoch** → alles wieder da.
+- [ ] Handy-Test: Bildrate auf Atlantis ok (Deko ~340 Teile).
+- [ ] `GameConfig.features.worldDeco = false` → Insel ohne Korallen/Säulen/Seetang/Blasen/Lampen (Tempel, Riff und Stationen bleiben), keine Fehler. Danach wieder `true`.
+- [ ] Nach Import: Pets/Ei/Beläge zeigen die Modelle (Ei-Vorschau-Bilder, Pet-Menü, Feld).
+- [ ] Musik: im Creator Store eine Unterwasser-Musik (Creator „Roblox“) wählen und die ID bei `Music_Atlantis` eintragen.
+
+## MEGA UPDATE – #83 Welt 9 Dschungel-Tempel
+
+Zweite neue Welt nach dem Atlantis-Muster: dunkelgrüne Dschungel-Insel mit bemoosten Steinblöcken als Rand, Lianen-Hängebrücke, **Stufentempel** hinten links (3 Stufen, Treppe zum Weg hin, Schrein mit leuchtendem Jade-Stein, Moos und Lianen), Dschungelbäume mit hängenden Lianen, Farne, bemooste Ruinen-Säulen, Stein-Götzenköpfe, Fackel-Lampen, **Glühwürmchen** und **Bodennebel** (alles per Skript, ~325 Teile, kein Import nötig). 3 Beläge (Mango, Kakaobohne, Drachenfrucht), Dschungel-Ei (Muster „Lianen“) mit 6 Pets (Kakao-Frosch, Mango-Tukan, Lianen-Faultier, Glühwürmchen-Chamäleon, Drachenfrucht-Jaguar, Jade-Tempelschlange), Geheim-Pet Goldener Affenkönig, Dschungel-Shop. Braucht **3 Rebirths** + 700 Mio Münzen (vorläufig, #108). Wetter „Tropenregen“ nur in der Config (#105). Musik `Music_JungleTemple` hat noch **keine ID**. **Platz für die geheime Truhe (#100):** unsichtbarer Anker `SecretChestAnchor` (im Ordner `Anchors` der Insel) auf der Tempel-Terrasse **hinter** dem Tempel. Vorschau: `assets/previews/worlds/JungleTemple.png`, Insel: `assets/previews/islands/World9_*.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `WorldDeco.spec` „jungle temple deco (#83)“, `WorldModels.spec`).
+
+**Modelle importieren** (eine Datei für die ganze Welt):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/JungleTemple.fbx` → *Rig Type* = **No Rig** → **Import**, das Model `JungleTemple` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.JungleTemple:GetChildren())` → **11** (`Mango`, `CocoaBean`, `DragonFruit`, `CocoaFrog`, `MangoToucan`, `VineSloth`, `FireflyChameleon`, `DragonFruitJaguar`, `JadeTempleSerpent`, `GoldenMonkeyKing`, `JungleEgg`).
+
+Ohne Import läuft alles mit Platzhaltern (Scheiben, Kugeln, Platzhalter-Ei).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 9 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 3 → **Welt freischalten** bis Atlantis → zum Tor des Dschungel-Tempels: Preisschild 700 Mio, mit **Münzen geben** kaufen → Tor offen. Mit 2 Rebirths: „Ab 3 Rebirths“.
+- [ ] Insel ansehen: bemooster Steinrand, Lianen-Brücke, Stufentempel mit Treppe (begehbar) und leuchtendem Jade-Stein, Bäume mit Lianen, Farne, Säulen, Götzenköpfe (zwei mit leuchtenden Augen), 3 orange Lampen, Glühwürmchen schweben, leichter Nebel am Boden (nicht zu dicht – sonst `Mist`-Rate in `IslandBuilder` senken). Nichts auf Weg/Feld/vor Stationen; man bleibt nur an Stämmen, Säulen, Götzen und Lampen hängen.
+- [ ] Hinter dem Tempel (vom Weg aus nicht sichtbar): im Explorer `Workspace → … JungleTemple → Anchors → SecretChestAnchor` auswählen – liegt auf der Terrasse, frei von Deko (Attribut `ClearRadius` = 6).
+- [ ] Beläge Mango/Kakaobohne/Drachenfrucht sammeln, verkaufen; Namen de/en.
+- [ ] Dschungel-Ei (ein Stand): 6 Pets + „??? (Geheim)“, öffnen; **Geheim-Pet geben** → Welt Dschungel-Tempel → Goldener Affenkönig.
+- [ ] Dschungel-Shop, Portal (Teleport), Telefon/Lieferwagen mit Dschungel-Belägen.
+- [ ] Grafik **Niedrig** → Lianen, Farn-Zusatzblätter, Götzen-Augen/-Moos, Lampen-Kugeln weg, weniger Glühwürmchen/Nebel; **Hoch** → alles wieder da.
+- [ ] Handy: Bildrate auf der Dschungel-Insel ok.
+- [ ] `GameConfig.features.worldDeco = false` → keine Bäume/Farne/Ruinen/Glühwürmchen/Nebel (Tempel, Rand, Stationen bleiben), keine Fehler; danach wieder `true`.
+- [ ] Musik: Dschungel-/Abenteuer-Musik (Creator „Roblox“) wählen, ID bei `Music_JungleTemple` eintragen.
+
+## MEGA UPDATE – #84 Welt 10 Wüsten-Pyramiden
+
+Wüsten-Insel nach dem Atlantis-Muster: goldener Sand, Sandstein-Mauer als Rand, Steinbrücke in Sandsteinfarben, große Stufenpyramide mit leuchtender Goldspitze, Eingang und zwei Obelisken (Wahrzeichen), dazu Dünen, kleine Pyramiden, Oasen mit Palmen und Kakteen (alles per Skript, ~360 Teile, kein Import nötig). 3 Beläge (Dattel, Kaktusfeige, Wüsten-Trüffel), Pyramiden-Ei mit 6 Pets (Dattel-Gecko, Sand-Skarabäus, Kaktus-Fennek, Oasen-Kamel, Pharaonen-Katze, Sonnen-Sphinx), Geheim-Pet Skorpionkönig, Wüsten-Shop. Braucht **3 Rebirths** + 20 Mrd. Münzen (Preise vorläufig, #108). Wetter „Sandsturm“ steht nur in der Config (#105 baut es). Musik `Music_DesertPyramids` hat noch **keine ID**. Vorschau: `assets/previews/worlds/DesertPyramids.png`, Insel: `assets/previews/islands/World10_*.jpg`.
+
+**Modelle importieren** (wie bei Atlantis):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/DesertPyramids.fbx` → *Rig Type* = **No Rig**, *Insert Using Scene Position* = aus → **Import**.
+- [ ] Das Model `DesertPyramids` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Darin 11 Models: `Date`, `PricklyPear`, `DesertTruffle`, `DateGecko`, `SandScarab`, `CactusFennec`, `OasisCamel`, `PharaohCat`, `SunSphinx`, `ScorpionKing`, `PyramidEgg`. **Namen nicht ändern.** Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.DesertPyramids:GetChildren())` → **11**.
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Wüsten-Insel wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 3 → **Welt freischalten** bis Dschungel-Tempel, dann zum Tor der Wüsten-Pyramiden: Preisschild 20 Mrd.; mit **Münzen geben** kaufen → Tor offen. Mit 2 Rebirths: Tor sagt „Ab 3 Rebirths“.
+- [ ] Insel ansehen: Sandstein-Mauer am Rand, Steinbrücke, hinten links Stufenpyramide mit leuchtender Spitze, dunklem Eingang und Obelisken; Dünen, kleine Pyramiden, 4 Oasen mit Palmen, viele Kakteen (einige mit Blüte). Nichts auf Weg, Feld oder vor Stationen. Dünen, kleine Pyramiden, Kaktus-Stämme und Palmen-Stämme sind fest – prüfen, dass man nirgends hängen bleibt (Dünen lassen sich begehen).
+- [ ] **Wedge-Dünen**: Richtung der Schrägen prüfen (lange flache Seite + kurze steile Seite, Kamm oben). Falls verdreht: notieren.
+- [ ] Belagfeld: Dattel, Kaktusfeige, Wüsten-Trüffel sammeln und verkaufen; Namen in Deutsch und Englisch.
+- [ ] Pyramiden-Ei (ein Ei-Stand): Vorschau mit 6 Pets + Geheim; öffnen. **Geheim-Pet geben** → Welt Wüsten-Pyramiden → Skorpionkönig.
+- [ ] Wüsten-Shop, Portal, Telefon/Lieferwagen mit Wüsten-Belägen.
+- [ ] ⚙️ → Grafik **Niedrig** → Pyramiden-Spitzen, hintere Palmblätter und Kaktusblüten verschwinden; **Hoch** → wieder da.
+- [ ] `GameConfig.features.worldDeco = false` → Insel ohne Dünen/Kakteen/Oasen/kleine Pyramiden (große Pyramide, Mauer, Stationen bleiben).
+- [ ] Musik: im Creator Store eine Wüsten-/Abenteuer-Musik (Creator „Roblox“) wählen und die ID bei `Music_DesertPyramids` eintragen.
+
+## MEGA UPDATE – #85 Welt 11 Spukschloss
+
+Dritte neue Welt nach dem Atlantis-Muster, kinderfreundlich-gruselig: dämmrig grün-violette Insel mit **schmiedeeisernem Zaun** (Steinpfosten, kleine Kürbisse auf jedem dritten), dunkler Holzsteg-Brücke, **Spukschloss** hinten links (Bergfried mit Zinnen, Tor zum Weg hin, 4 Ecktürme + Mittelturm mit Spitzdächern, leuchtende Fenster, **eine** Laterne über dem Tor, kleiner Geist schwebt über dem Schloss), kahle krumme Bäume (manche mit schlafender Fledermaus), Kürbisse (jeder dritte mit leuchtendem Gesicht), Mauerreste, 3 orange Laternen, **Fledermaus-Schwärme** in der Luft und **violetter Bodennebel** (alles per Skript, ~350 Teile, kein Import nötig). 3 Beläge (Kürbis, Geister-Pilz, Gummi-Fledermausflügel), Spuk-Ei (Muster „Fledermäuse“, leuchtend) mit 6 Pets (Kürbis-Kätzchen, Gespenster-Welpe, Gummi-Fledermaus, Laternen-Rabe, Mondschein-Wolf, Phantom-Drache), Geheim-Pet **Graf Gruselzahn**, Spuk-Shop. Braucht **5 Rebirths** + 90 Mrd. Münzen (vorläufig, #108). Wetter **„Gewitter“** nur in der Config (`lightning = true`; die Effekte baut #105 – Blitze nur, wenn in den Einstellungen „Bildschirm-Blitze“ an ist, #76). Musik `Music_HauntedCastle` hat noch **keine ID**. Geheime Truhe (#100): Anker `SecretChestAnchor` auf der Terrasse **hinter** dem Schloss. Vorschau: `assets/previews/worlds/HauntedCastle.png`, Insel: `assets/previews/islands/World11_*.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `WorldDeco.spec` „haunted castle deco (#85)“, `WorldModels.spec`).
+
+**Modelle importieren** (eine Datei für die ganze Welt):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/HauntedCastle.fbx` → *Rig Type* = **No Rig** → **Import**, das Model `HauntedCastle` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.HauntedCastle:GetChildren())` → **11** (`Pumpkin`, `GhostMushroom`, `GummyBatWings`, `PumpkinKitten`, `GhostPuppy`, `GummyBat`, `LanternRaven`, `MoonlightWolf`, `PhantomDragon`, `CountFangtastic`, `SpookyEgg`).
+
+Ohne Import läuft alles mit Platzhaltern (Scheiben, Kugeln, Platzhalter-Ei).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 11 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 5 → **Welt freischalten** bis Welt 10 → zum Tor des Spukschlosses: Preisschild 90 Mrd., mit **Münzen geben** kaufen → Tor offen. Mit 4 Rebirths: „Ab 5 Rebirths“.
+- [ ] Insel ansehen: Eisenzaun mit Kürbis-Pfosten, Holzsteg-Brücke, Schloss mit Türmen/Spitzdächern, leuchtenden Fenstern, Laterne am Tor und schwebendem Geist; kahle Bäume (einige mit schlafender Fledermaus), Kürbisse mit Gesichtern, Mauerreste, 3 orange Laternen, Fledermaus-Schwärme hoch oben, leichter violetter Nebel (zu dicht → `Mist`-Rate in `IslandBuilder` senken). Wirkt gruselig-lustig, nicht unheimlich? Nichts auf Weg/Feld/vor Stationen; man bleibt nur an Stämmen, Kürbissen, Säulen und Laternen hängen.
+- [ ] Hinter dem Schloss: `Workspace → … HauntedCastle → Anchors → SecretChestAnchor` liegt auf der Terrasse, frei von Deko (Attribut `ClearRadius` = 5).
+- [ ] Beläge Kürbis/Geister-Pilz/Gummi-Fledermausflügel sammeln, verkaufen; Namen de/en.
+- [ ] Spuk-Ei (ein Stand): 6 Pets + „??? (Geheim)“, öffnen; **Geheim-Pet geben** → Welt Spukschloss → Graf Gruselzahn.
+- [ ] Spuk-Shop, Portal (Teleport), Telefon/Lieferwagen mit Spuk-Belägen.
+- [ ] Grafik **Niedrig** → Zweige, Fledermaus-Flügel, schlafende Fledermäuse, Kürbis-Gesichter/-Rippen, Laternen-Kugeln weg, weniger Nebel; **Hoch** → alles wieder da.
+- [ ] Handy: Bildrate auf der Spuk-Insel ok.
+- [ ] `GameConfig.features.worldDeco = false` → keine Bäume/Kürbisse/Ruinen/Fledermäuse/Nebel (Schloss, Zaun, Stationen bleiben), keine Fehler; danach wieder `true`.
+- [ ] Sobald #105 (Wetter) da ist: Admin → **Wetter starten** Gewitter auf der Spuk-Insel; mit „Bildschirm-Blitze“ **aus** keine Blitze.
+- [ ] Musik: verspielt-gruselige Musik (Creator „Roblox“, z. B. Cembalo/Pizzicato) wählen, ID bei `Music_HauntedCastle` eintragen.
+
+## MEGA UPDATE – #86 Welt 12 Dino-Urzeit
+
+Vierte neue Welt nach dem Atlantis-Muster: farngrüne Urzeit-Insel mit **Knochen-Rand** (niedrige Lava-Gesteinsmauer, aus jedem Stück ragt ein gebogener Rippen-Knochen), Basalt-Brücke, **Dino-Fossil** hinten links auf der Terrasse (Wirbelsäule, 4 Rippenpaare, Beine, Schädel Richtung Weg, ein **Bernstein** unter den Rippen) und **zwei rauchende Vulkane** dahinter am Inselrand; Farne, Urzeit-Bäume, herumliegende Knochen/Rippenkörbe/Schädel, Basaltfelsen, 4 Bernstein-Laternen und Glut-Funken (alles per Skript, ~300 Teile, kein Import nötig). **Nacht (#105):** Laternen, Bernstein und Vulkan-Lava tragen `NightLight` und leuchten nachts auf. 3 Beläge (Farn-Spinat, Urzeit-Ei, Bernstein-Honig), **Fossil-Ei** (Muster „Fußspuren“) mit 6 Pets (Farn-Raptor, Mini-Triceratops, Bernstein-Stegosaurus, Vulkan-Flugsaurier, Lava-Ankylosaurus, Urzeit-T-Rex), Geheim-Pet **Pizzasaurus Rex**, Dino-Shop. Braucht **5 Rebirths** + 400 Mrd. Münzen (vorläufig, #108). Wetter **„Ascheregen“** (Eintrag aus #105). Musik `Music_DinoAge` (aus #112) hat noch **keine ID**. Geheime Truhe (#100): Anker `SecretChestAnchor` auf der **rechten** Terrasse. Vorschau: `assets/previews/worlds/DinoAge.png`, Insel: `assets/previews/islands/World12_Overview.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `WorldDeco.spec` „dino age deco (#86)“, `WorldModels.spec`).
+
+**Modelle importieren** (eine Datei für die ganze Welt):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/DinoAge.fbx` → *Rig Type* = **No Rig** → **Import**, das Model `DinoAge` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.DinoAge:GetChildren())` → **11** (`FernSpinach`, `PrehistoricEgg`, `AmberHoney`, `FernRaptor`, `MiniTriceratops`, `AmberStegosaurus`, `VolcanoPterodactyl`, `LavaAnkylosaurus`, `PrimalTRex`, `PizzasaurusRex`, `FossilEgg`).
+
+Ohne Import läuft alles mit Platzhaltern (Scheiben, Kugeln, Platzhalter-Ei).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 12 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 5 → **Welt freischalten** bis Welt 11 → zum Tor der Dino-Urzeit: Preisschild 400 Mrd., mit **Münzen geben** kaufen → Tor offen. Mit 4 Rebirths: „Ab 5 Rebirths“.
+- [ ] Insel ansehen: Knochen-Rand (Mauer hält Spieler, Rippen nicht im Weg), Basalt-Brücke, Fossil mit Schädel und Bernstein, 2 Vulkane mit Rauch dahinter (stehen am Boden, nicht schwebend/abgeschnitten am Rand?), Farne, Urzeit-Bäume, Knochen, Felsen, Laternen, Glut-Funken. Nichts auf Weg/Feld/vor Stationen.
+- [ ] Nacht abwarten (oder Admin-Zeit, falls vorhanden): Laternen, Bernstein und Vulkan-Lava leuchten auf, morgens wieder aus.
+- [ ] Wetter „Ascheregen“ erscheint auf der Dino-Insel (dunkle Flocken mit Glut).
+- [ ] Rechte Terrasse: `Workspace → … DinoAge → Anchors → SecretChestAnchor` liegt auf der Terrasse, frei von Deko (Attribut `ClearRadius` = 5).
+- [ ] Beläge Farn-Spinat/Urzeit-Ei/Bernstein-Honig sammeln, verkaufen; Namen de/en.
+- [ ] Fossil-Ei (ein Stand): 6 Pets + „??? (Geheim)“, öffnen; **Geheim-Pet geben** → Welt Dino-Urzeit → Pizzasaurus Rex.
+- [ ] Dino-Shop, Portal (Teleport), Telefon/Lieferwagen mit Dino-Belägen.
+- [ ] Grafik **Niedrig** → Farnblätter (teilweise), Knochen-Knubbel, äußere Rippen, Augenhöhlen, Lianen weg; **Hoch** → alles wieder da. `worldDeco` aus → keine Skript-Deko.
+- [ ] Musik-ID für `Music_DinoAge` eintragen (Suchbegriffe in `SoundList.luau`).
+- [ ] Handy: Bildrate auf der Dino-Insel ok.
+
+## MEGA UPDATE – #87 Welt 13 Kristallhöhle
+
+Fünfte neue Welt nach dem Atlantis-Muster: violett-graue Höhleninsel mit **Kristall-Rand** (niedrige Höhlenfels-Mauer, aus jedem zweiten Stück ragt ein Kristall, jeder sechste leuchtet), Amethyst-Glasbrücke, **Kristallgrotte** hinten links auf der Terrasse (Felsbogen mit Tropfsteinen über einem leuchtenden **unterirdischen See**, Kristallbündel mit großem **Herz-Kristall**, Felsbrocken); Kristallgruppen, Leuchtpilze, Stalagmiten, kleine leuchtende Tümpel, Lichtpünktchen und Höhlennebel (alles per Skript, ~320 Teile, kein Import nötig). **Nacht (#105):** jeder zweite Pilzhut, die Tümpel, der See und der Herz-Kristall tragen `NightLight` und leuchten nachts auf. 3 Beläge (Kristall-Salz, Leucht-Pilz, Amethyst-Olive), **Kristall-Ei** (Muster „Kristalle“) mit 6 Pets (Kristall-Fledermaus, Leuchtpilz-Schnecke, Amethyst-Igel, Höhlen-Axolotl, Geoden-Golem, Prisma-Drache), Geheim-Pet **Diamant-Maulwurfkönig**, Kristall-Shop. Braucht **7 Rebirths** + 1,8 Bio. Münzen (vorläufig, #108). Wetter **„Kristall-Glitzern“** (Eintrag aus #105). Musik `Music_CrystalCave` (aus #112) hat noch **keine ID**. Geheime Truhe (#100): Anker `SecretChestAnchor` auf der **rechten** Terrasse. Vorschau: `assets/previews/worlds/CrystalCave.png`, Insel: `assets/previews/islands/World13_Overview.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `WorldDeco.spec` „crystal cave deco (#87)“, `WorldModels.spec`).
+
+**Modelle importieren** (eine Datei für die ganze Welt):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/CrystalCave.fbx` → *Rig Type* = **No Rig** → **Import**, das Model `CrystalCave` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.CrystalCave:GetChildren())` → **11** (`CrystalSalt`, `GlowMushroom`, `AmethystOlive`, `CrystalBat`, `GlowshroomSnail`, `AmethystHedgehog`, `CaveAxolotl`, `GeodeGolem`, `PrismDragon`, `DiamondMoleKing`, `CrystalEgg`).
+
+Ohne Import läuft alles mit Platzhaltern (Scheiben, Kugeln, Platzhalter-Ei).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 13 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 7 → **Welt freischalten** bis Welt 12 → zum Tor der Kristallhöhle: Preisschild 1,8 Bio., mit **Münzen geben** kaufen → Tor offen. Mit 6 Rebirths: „Ab 7 Rebirths“.
+- [ ] Insel ansehen: Kristall-Rand (Mauer hält Spieler, Kristalle nicht im Weg), Glasbrücke, Grotte mit Bogen, Tropfsteinen, See und Herz-Kristall (Bogen-Säulen fest, nichts schwebt), Kristalle, Pilze, Stalagmiten, Tümpel, Lichtpünktchen, Nebel. Nichts auf Weg/Feld/vor Stationen; man bleibt an Stalagmiten nicht hängen.
+- [ ] Nacht abwarten (oder Admin-Zeit, falls vorhanden): Pilzhüte, Tümpel, See und Herz-Kristall leuchten auf, morgens wieder aus. Bildrate trotz ~18 Nachtlichtern ok?
+- [ ] Wetter „Kristall-Glitzern“ erscheint auf der Kristall-Insel (funkelnde Pünktchen in Cyan/Lila).
+- [ ] Rechte Terrasse: `Workspace → … CrystalCave → Anchors → SecretChestAnchor` liegt auf der Terrasse, frei von Deko (Attribut `ClearRadius` = 5).
+- [ ] Beläge Kristall-Salz/Leucht-Pilz/Amethyst-Olive sammeln, verkaufen; Namen de/en.
+- [ ] Kristall-Ei (ein Stand): 6 Pets + „??? (Geheim)“, öffnen; **Geheim-Pet geben** → Welt Kristallhöhle → Diamant-Maulwurfkönig.
+- [ ] Kristall-Shop, Portal (Teleport), Telefon/Lieferwagen mit Kristall-Belägen.
+- [ ] Grafik **Niedrig** → Pilz-Tupfen, kleine Pilze, kleine Stalagmiten, Tümpel-Steine weg; **Hoch** → alles wieder da. `worldDeco` aus → keine Skript-Deko.
+- [ ] Musik-ID für `Music_CrystalCave` eintragen (Suchbegriffe in `SoundList.luau`).
+- [ ] Handy: Bildrate auf der Kristall-Insel ok.
+
+## MEGA UPDATE – #88 Welt 14 Wolkenstadt
+
+Sechste neue Welt nach dem Atlantis-Muster: goldgrüne Himmelswiese mit **Wolken-Rand** (niedrige weiße Wolkenbank, die Spieler hält, Wolkenbälle obendrauf, jedes vierte Stück ein goldener Pfosten mit Sonnenlampe), Leuchtbrücke, **Regenbogen-Bogen** hinten links auf der Terrasse (6 leuchtende Farbbänder über zwei Wolkenhaufen, goldene Sonne mit Strahlen darunter, kleine Wolke darüber); **schwebende Mini-Inseln** (teils mit Bäumchen, teils mit Wolke), Wolkenbälle, goldene **Sonnenkugeln** auf Goldsäulen (die ersten 4 mit Licht = goldenes Licht), Lichtpünktchen und Dunst (alles per Skript, ~310 Teile, kein Import nötig). **Kein Tag-Nacht-Wechsel** (`dayNight.skipWorlds.CloudCity`, schon aus #105) – nichts ist `NightLight`. 3 Beläge (Wolken-Mozzarella, Sonnenblumenkerne, Sternfrucht), **Wolken-Ei** (Muster „Wolken“) mit 6 Pets (Wolken-Lamm, Sonnenblumen-Fink, Sternfrucht-Hase, Regenbogen-Kolibri, Himmelswal, Sonnen-Pegasus), Geheim-Pet **Wolkenkönig-Greif**, Wolken-Shop. Braucht **7 Rebirths** + 8 Bio. Münzen (vorläufig, #108). Wetter **„Regenbogen“** (Eintrag `RainbowSky` aus #105). Musik `Music_CloudCity` hat noch **keine ID**. Geheime Truhe (#100): Anker `SecretChestAnchor` auf der **rechten** Terrasse. Vorschau: `assets/previews/worlds/CloudCity.png`, Insel: `assets/previews/islands/World14_Overview.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `WorldDeco.spec` „cloud city deco (#88)“, `WorldModels.spec`).
+
+**Modelle importieren** (eine Datei für die ganze Welt):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/CloudCity.fbx` → *Rig Type* = **No Rig** → **Import**, das Model `CloudCity` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.CloudCity:GetChildren())` → **11** (`CloudMozzarella`, `SunflowerSeeds`, `Starfruit`, `CloudLamb`, `SunflowerFinch`, `StarfruitBunny`, `RainbowHummingbird`, `SkyWhale`, `SunPegasus`, `CloudKingGriffin`, `CloudEgg`).
+
+Ohne Import läuft alles mit Platzhaltern (Scheiben, Kugeln, Platzhalter-Ei).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 14 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 7 → **Welt freischalten** bis Welt 13 → zum Tor der Wolkenstadt: Preisschild 8 Bio., mit **Münzen geben** kaufen → Tor offen. Mit 6 Rebirths: „Ab 7 Rebirths“.
+- [ ] Insel ansehen: Wolken-Rand (hält Spieler, Wolkenbälle nicht im Weg), Leuchtbrücke, Regenbogen mit Sonne (Wolkenhaufen-Fuß fest, Bänder ohne Lücken), schwebende Mini-Inseln (nicht im Weg, kein Hängenbleiben), Wolkenbälle, Sonnenkugeln. Nichts auf Weg/Feld/vor Stationen.
+- [ ] Tag-Nacht: Während es auf anderen Inseln Nacht ist, bleibt die Wolkenstadt im Tageslicht (beim Betreten/Verlassen wechselt das Licht).
+- [ ] Wetter „Regenbogen“ erscheint auf der Wolken-Insel (bunte funkelnde Pünktchen).
+- [ ] Rechte Terrasse: `Workspace → … CloudCity → Anchors → SecretChestAnchor` liegt auf der Terrasse, frei von Deko (Attribut `ClearRadius` = 5).
+- [ ] Beläge Wolken-Mozzarella/Sonnenblumenkerne/Sternfrucht sammeln, verkaufen; Namen de/en.
+- [ ] Wolken-Ei (ein Stand): 6 Pets + „??? (Geheim)“, öffnen; **Geheim-Pet geben** → Welt Wolkenstadt → Wolkenkönig-Greif.
+- [ ] Wolken-Shop, Portal (Teleport), Telefon/Lieferwagen mit Wolken-Belägen.
+- [ ] Grafik **Niedrig** → zweite Wolkenbälle am Rand, Bäumchen/Wolken auf Mini-Inseln, kleine Wolkenbälle, Sonnenkugeln weg; **Hoch** → alles wieder da. `worldDeco` aus → keine Skript-Deko.
+- [ ] Musik-ID für `Music_CloudCity` eintragen (Suchbegriffe in `SoundList.luau`).
+- [ ] Handy: Bildrate auf der Wolken-Insel ok.
+
+## MEGA UPDATE – #89 Welt 15 Pizza-Paradies
+
+Goldene **Endwelt** nach dem Atlantis-Muster: goldener Kruste-Boden, **Goldkruste-Rand** (niedrige Krustenwand, die Spieler hält, mit Krustenrolle obendrauf, Salamischeibe an jedem zweiten Stück, jedes fünfte Stück ein Goldpfosten mit Leuchtkugel), Leuchtbrücke in Gold, **riesige goldene Pizza-Statue** hinten links auf der Terrasse (Marmorsockel, Goldsäule, schräg gestellte Gold-Pizza mit Salami, Diamant-Käse-Steinen und Regenbogen-Basilikum, leuchtende Kugel darüber) mit **goldenem Ofen** daneben (leuchtende Öffnung zur Inselmitte); Teich und Bach sind **Käse**, dazu **Salami-Berge**, flache **Käse-Flüsse**, **schwebende Pizzastücke**, goldene Leuchtkugeln und Funkeln (alles per Skript, ~340 Teile, kein Import nötig). 3 Beläge (Gold-Salami, Diamant-Käse, Regenbogen-Basilikum), **Götter-Ei** (Muster „Pizzastücke“) mit 6 Pets (Gold-Salami-Ferkel, Diamant-Käse-Maus, Regenbogen-Chamäleon, Pizza-Phönix, Ofen-Titan, Olymp-Pizzadrache), Geheim-Pet **Pizza-Zeus**, Götter-Shop. Braucht **10 Rebirths** + 40 Bio. Münzen (vorläufig, #108). Wetter **„Käseregen“** (Eintrag `CheeseRain` aus #105). Musik `Music_PizzaParadise` (Eintrag schon vorhanden) hat noch **keine ID**. Geheime Truhe (#100): Anker `SecretChestAnchor` auf der **rechten** Terrasse. Vorschau: `assets/previews/worlds/PizzaParadise.png`, Insel: `assets/previews/islands/World15_Overview.jpg`.
+
+Vorher: `lune run test` → alle grün (u. a. `WorldDeco.spec` „pizza paradise deco (#89)“, `WorldModels.spec`).
+
+**Modelle importieren** (eine Datei für die ganze Welt):
+
+- [ ] **Home → Import 3D** → `assets/models/worlds/PizzaParadise.fbx` → *Rig Type* = **No Rig** → **Import**, das Model `PizzaParadise` nach `ReplicatedStorage → GameAssets → Models → Worlds` ziehen. Kontrolle: `print(#game.ReplicatedStorage.GameAssets.Models.Worlds.PizzaParadise:GetChildren())` → **11** (`GoldSalami`, `DiamondCheese`, `RainbowBasil`, `GoldSalamiPiglet`, `DiamondCheeseMouse`, `RainbowBasilChameleon`, `PizzaPhoenix`, `OvenTitan`, `OlympusPizzaDragon`, `PizzaZeus`, `DivineEgg`).
+
+Ohne Import läuft alles mit Platzhaltern (Scheiben, Kugeln, Platzhalter-Ei).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Output ohne rote Fehler beim Start (Insel 15 wird gebaut, auch ohne Import).
+- [ ] Admin-Panel → **Rebirths setzen** 10 → **Welt freischalten** bis Welt 14 → zum Tor des Pizza-Paradieses: Preisschild 40 Bio., mit **Münzen geben** kaufen → Tor offen. Mit 9 Rebirths: „Ab 10 Rebirths“.
+- [ ] **Kamerafahrt** beim ersten Betreten (#79; vorher Admin „Welt-Intros zurücksetzen“): Die Fahrt beginnt hinten links – die Gold-Pizza-Statue muss am Anfang groß im Bild sein.
+- [ ] Insel ansehen: Goldkruste-Rand (hält Spieler), Statue (Pizza sitzt auf der Säule, Salami/Diamanten/Basilikum liegen auf der Pizza), goldener Ofen daneben, Käse-Teich/-Bach, Salami-Berge, Käse-Flüsse (flach, kein Flackern mit dem Boden – in der Blender-Vorschau wirkten sie dunkel gemustert, bitte ansehen), schwebende Pizzastücke (nicht im Weg). Nichts auf Weg/Feld/vor Stationen.
+- [ ] Wetter „Käseregen“ erscheint auf der Insel (gelbe Flocken).
+- [ ] Rechte Terrasse: `Workspace → … PizzaParadise → Anchors → SecretChestAnchor` liegt auf der Terrasse, frei von Deko (Attribut `ClearRadius` = 5).
+- [ ] Beläge Gold-Salami/Diamant-Käse/Regenbogen-Basilikum sammeln, verkaufen; Namen de/en.
+- [ ] Götter-Ei (ein Stand): 6 Pets + „??? (Geheim)“, öffnen; **Geheim-Pet geben** → Welt Pizza-Paradies → Pizza-Zeus.
+- [ ] Götter-Shop, Portal (Teleport), Telefon/Lieferwagen mit den neuen Belägen. Letzte Welt: hinten keine Brücke/kein Tor.
+- [ ] Grafik **Niedrig** → Krustenrollen, Salami-Fettflecken, Salami auf den Pizzastücken, Schornstein, Leuchtkugeln weg; **Hoch** → alles wieder da. `worldDeco` aus → keine Skript-Deko.
+- [ ] Musik-ID für `Music_PizzaParadise` eintragen (Suchbegriffe in `SoundList.luau`, festlich).
+- [ ] Handy: Bildrate auf der Pizza-Insel ok.
+
+## MEGA UPDATE – #99 Codes
+
+Neu: Codes im Einstellungs-Menü (Feld aus #76) werden jetzt vom Server geprüft (`src/server/CodeService.luau`, Regeln `rules.redeemCode`). Codes in `GameConfig.codes`: `WELCOME` = 50 Gems, `PIZZA` = 2 Glücks-Tränke, beide bis 31.12.2026 23:59 deutscher Zeit, einmal pro Spieler. Schalter: `GameConfig.features.codes`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Codes.spec.luau`).
+
+Studio, Rojo verbinden, **Play**, Seitenleiste → „Optionen“ → Abschnitt „🎟️ Codes“:
+
+- [ ] `welcome` eintippen → „Eingelöst: +50 Gems“ (grün), Gem-Zähler +50, Feld wird geleert. Output ohne rote Fehler.
+- [ ] `PIZZA` → „Eingelöst: 2× Glücks-Trank“, im Trank-Inventar 2 Glücks-Tränke mehr.
+- [ ] `WELCOME` noch einmal → „Diesen Code hast du schon benutzt.“ (rot).
+- [ ] `quatsch` → „Diesen Code gibt es nicht.“
+- [ ] Sechs Versuche innerhalb einer Minute → beim sechsten „Zu viele Versuche – warte kurz.“; nach einer Minute geht es wieder.
+- [ ] Admin-Panel → **Codes zurücksetzen** → beide Codes lassen sich wieder einlösen.
+- [ ] Rejoin (mit „Enable Studio Access to API Services“): eingelöste Codes bleiben eingelöst.
+- [ ] Englisch (Attribut `Language` = `en`): „Redeemed: +50 gems“, „You already used this code.“ usw.
+- [ ] Abgelaufen („Dieser Code ist abgelaufen.“) ist nur per Test geprüft; wer es sehen will: in `GameConfig.codes` bei einem Code `expires` auf ein vergangenes Datum stellen, danach zurück.
+
+## MEGA UPDATE – #95 Pet-Index und Belag-Index
+
+Neu: Kachel 📖 „Index“ in der Seitenleiste (Platz 90) mit einem Menü und zwei Reitern. **🐾 Pets:** eine Welt pro Seite (◀ ▶, startet in der aktuellen Welt), jede Ei-Pet-Karte der Welt (Geheim nicht nötig) – gefunden = 3D-Pet in Seltenheitsfarbe, sonst schwarze Silhouette mit „???“ – darunter drei Sterne Gold / Regenbogen / Shiny (ohne Belohnung). Alle Pets einer Welt gefunden → **dauerhaft +4 % Münzen** pro Welt (vorläufig, `GameConfig.petIndex.worldBonus`, Feinschliff #108), im Münz-Multiplikator (Verkauf, Lieferung, Einkommen). Gelöschte, auto-gelöschte und verschmolzene Pets zählen. **🍕 Beläge:** jeder Belag der Welt mit zwei Hälften Normal / ✨ Gold (goldene getrennt), ohne Belohnung. Roter Punkt = seit dem letzten Öffnen etwas Neues gefunden. Schalter: `petIndex`, `toppingIndex`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Index.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Kachel „Index“ (blau, Stern-Icon) in der Seitenleiste, Output ohne rote Fehler. Tippen → Menü „📖 Index“, Reiter „🐾 Pets“ orange, Seite „Welt 1: Pizzeria-Garten“, „0/10 gefunden · Alle finden: +4 % Münzen · ⭐ 0/30“, 10 schwarze Silhouetten „???“ (ohne Modell-Import: graue Kreise mit „?“). Oben rechts „Index-Bonus: +0 % Münzen“.
+- [ ] ◀ / ▶ blättern durch **alle 11 Welten** (Welt 8–11 mit je 6 Pets), ◀ fehlt auf Seite 1, ▶ auf der letzten. Menü in Welt 3 öffnen → startet auf Welt 3.
+- [ ] Ein Ei öffnen → Pet erscheint auf seiner Karte in 3D mit Namen, roter Punkt an der Kachel (Menü zu), nach dem Öffnen weg.
+- [ ] Admin **Pet mit Variante geben** Gold / Regenbogen / Shiny desselben Pets → die passenden Sterne werden gold / lila / rosa, „⭐ n/30“ zählt mit. Das Pet löschen → bleibt gefunden, Sterne bleiben.
+- [ ] Admin **Pet-Index einer Welt füllen** „Pizzeria-Garten“ → Toast „📖 Index komplett: Pizzeria-Garten! +4 % Münzen“ (Sound wie Quest fertig), Seite zeigt „✅ Komplett: +4 % Münzen“, oben „Index-Bonus: +4 % Münzen“. Pizza verkaufen → ca. 4 % mehr Münzen als vorher. Nochmal dieselbe Welt → „Schon alle gefunden.“
+- [ ] Zweite Welt füllen → „+8 %“. Rebirth (Admin **Münzen geben** + echter Rebirth) → Index und Bonus bleiben.
+- [ ] Reiter „🍕 Beläge“ → Seite Welt 1, 3 Karten mit „???“ und zwei schwarzen Hälften. Belag sammeln → Name + Hälfte „Normal“ in 3D mit ✓. Admin **Gold-Chance testen** 100, goldenen Belag sammeln → Hälfte „✨ Gold“ golden eingefärbt mit ✓, oben rechts „n/68 gefunden“ (bei 11 Welten: 34 Beläge × normal + golden). Beide Hälften → Karte hellgrün.
+- [ ] Nur ein Menü gleichzeitig: Index offen, Quests öffnen → Index geht zu.
+- [ ] Handy: Menü füllt den Bildschirm, Karten scrollen, ◀ ▶ und Reiter gut zu treffen; Englisch: „Index“, „🍕 Toppings“, „World 1: Pizzeria Garden“, „Index bonus: +4% coins“, „✨ Golden“.
+- [ ] Rejoin → alles bleibt (auch Belag-Index), kein roter Punkt direkt nach dem Beitreten.
+- [ ] Schalter: `petIndex = false` → nur Reiter „Beläge“, Bonus 0 (Verkauf wie ohne Index), Admin-Aktion weg; `toppingIndex = false` → nur Reiter „Pets“; beide aus → keine Kachel. Danach wieder `true`.
+
+## MEGA UPDATE – #96 Neue Tränke (Shiny, Gold, Mega)
+
+Vorher: `lune run test` → alle grün (u. a. `tests/NewPotions.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Gem-Tresen in jedem Shop: unter den Tränken jetzt 6 Karten – Münz-, Glücks-, Speed-, **Shiny-Trank (40 Gems)**, **Gold-Trank (40)**, **Mega-Trank (120)** mit Beschreibung und „10 Min“. Liste scrollt bis unten. Kaufen mit Admin **Gems geben** → Toast „… gekauft“.
+- [ ] Kachel „Tränke“ → 6 Karten, Liste scrollt (auch auf dem Handy), Anzahl „Im Inventar“. Admin **Trank geben** Mega/Shiny/Gold geht ebenfalls.
+- [ ] **Mega trinken** → unten rechts ein Timer „🧪 Mega 💰🍀⚡ 10:00“ (kein Extra-Timer für Münzen/Glück/Speed). Im Trank-Menü bei Münz-, Glücks- und Speed-Trank grün „Aktiv durch Mega-Trank“. Pizza verkaufen → doppelte Münzen; schneller laufen; Ei-Vorschau grün mit „Glück“-Titel.
+- [ ] Mega + Münz-Trank zusammen → weiterhin nur ×2 Münzen (Effekt zählt einmal), Münz-Karte zeigt „Läuft: …“.
+- [ ] **Shiny trinken** → Timer „✨ Shiny ×2“. Viele Eier öffnen (oder Admin „Shiny-Chance testen“ aus lassen) – Chance laut Regel 1 : 100, mit Glück/Mega 1 : 50.
+- [ ] **Gold trinken** → Timer „🌟 Gold ×2“, sichtbar mehr glitzernde Beläge (Gold-Chance 2 %; mit Gold-Glück 5: 4 %).
+- [ ] Rebirth (Admin **Münzen geben**) → alle laufenden Tränke laufen mit ihrer Restzeit weiter.
+- [ ] Geschenke/Glücksrad/Lieferung: zufällige Trank-Belohnungen können jetzt auch Shiny/Gold sein, **nie Mega** (Mega nur als feste Belohnung, z. B. 7-Tage-Quest-Serie).
+- [ ] Englisch: „Shiny Potion“, „Gold Potion“, „Mega Potion“, „Active via Mega Potion“.
+- [ ] Schalter `newPotions = false` → im Shop und Trank-Menü nur die alten 3 Tränke, keine Zufallsbelohnung Shiny/Gold, Quest-Serie gibt statt Mega einen zufälligen Trank. Danach wieder `true`.
+
+## MEGA UPDATE – #101 Login-Kalender auf 30 Tage
+
+Neu: Der Kalender hat **30 Tage** in 5 Wochen-Reihen (7-7-7-7-2), scrollbar, springt beim Öffnen zur Reihe von heute. **Große Tage** 7, 14 und 30: goldene Kachel mit „⭐ Tag n“ und orangem Rand, beim Abholen Fanfare (Sound `Rebirth`) und große Hüpf-Animation. **Tag 30:** exklusives Pet **Kalender-Fuchs** (Mythisch, +150 %, in keinem Ei) + 80 Gems + 3 Tränke; das Pet kommt auch bei vollem Inventar dazu. Verpasster Tag → wieder Tag 1, nach Tag 30 → Tag 1. Gems: 384 in 30 Tagen (~12,8/Tag, vorläufig, Feinschliff #108). Schalter `loginCalendar30 = false` → alter 7-Tage-Kalender.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/LoginCalendar.spec.luau`). **Modell-Import:** `assets/models/pets/CalendarFox.fbx` wie die anderen Pets nach `ReplicatedStorage.GameAssets.Models.Pets` importieren (Name `CalendarFox`); ohne Import zeigt das Spiel den runden Platzhalter in Mythisch-Farbe und auf Kachel 30 den Namen als Text.
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Kachel „Kalender“ → Fenster „Login-Kalender“ mit Tag 1–30 in Reihen zu 7, Tag 1 gelb „Heute“, Tage 7/14/30 golden mit ⭐. Output ohne rote Fehler.
+- [ ] Liste scrollt (Maus/Finger), Kachel 30 zeigt den Kalender-Fuchs in 3D (nach Import) und darunter „80 Gems + 3 Tränke“.
+- [ ] Abholen → „Tag 1! +5 Gems“, Kachel ✓, Knopf grau „Morgen wieder“, Statuszeile „Komm morgen wieder! Noch 29 Tage bis Kalender-Fuchs.“, roter Punkt an der Kachel weg.
+- [ ] Admin **Kalendertag heute abholbar (30 = Pet)** mit 7 → Fenster springt zu Reihe 1, Tag 7 „Heute“; abholen → Fanfare, Kachel hüpft, „+50 Gems + 3 Tränke“. Mit 14 genauso (Reihe 2).
+- [ ] Admin Kalendertag **30** → Fenster scrollt zur letzten Reihe; abholen → „Tag 30! +Kalender-Fuchs + 80 Gems + 3 Tränke“, Pet erscheint im Pet-Menü (Mythisch) und lässt sich ausrüsten; folgt mit Namensschild „Kalender-Fuchs“.
+- [ ] Inventar voll machen (Admin **Pet geben**), dann Kalendertag 30 abholen → Pet kommt trotzdem dazu (Inventar kurz über dem Limit; Eier öffnen geht erst nach dem Löschen wieder).
+- [ ] Admin **Tage vorspulen** 1 → Tag 1 wieder abholbar (nach Tag 30 geht's bei 1 los); **Tage vorspulen** 2 nach einem Abholen → Serie verpasst, wieder Tag 1.
+- [ ] Rejoin am nächsten Tag (oder Tage vorspulen 1 + Rejoin): Fenster öffnet sich von selbst und steht auf der richtigen Reihe.
+- [ ] Handy (Emulator, kleines Querformat): Fenster füllt den Bildschirm, mindestens eine ganze Wochen-Reihe plus Knopf sichtbar, Rest scrollt; Texte lesbar.
+- [ ] Englisch (`Language` = `en`): „⭐ Day 7“, „Come back tomorrow! 29 days to go until Calendar Fox.“, „Calendar Fox + 80 gems + 3 potions“.
+- [ ] Schalter `loginCalendar30 = false` → eine Reihe mit 7 Tagen wie früher, Admin-Aktion weg; danach wieder `true`.
+
+## MEGA UPDATE – #102 Freunde-Bonus
+
+Neu: **+10 % Münzen pro Freund auf demselben Server, max. +30 %** (`GameConfig.friendsBonus`), im Münz-Multiplikator (Verkauf, Lieferung, Einkommen), multipliziert mit Pets × Rebirth × Index. Server prüft die Freundschaft (`FriendsService`, `Player:IsFriendsWith`, pro Paar gecacht) bei jedem Beitritt/Verlassen. Anzeige oben rechts über der Auftragskarte als grüne Pille „👥 2 Freunde: +20 % Münzen“ (nur sichtbar mit Bonus). Schalter: `friendsBonus`.
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Friends.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin):
+
+- [ ] Allein: keine Pille oben rechts, Output ohne rote Fehler (kein Fehler aus `FriendsService`).
+- [ ] Admin **Freunde-Anzahl simulieren** 1 → Pille „👥 1 Freund: +10 % Münzen“ oben rechts über der Auftragskarte; 3 → „+30 %“; 5 → bleibt bei „+30 %“. Pizza verkaufen → mit 3 ca. 30 % mehr Münzen als mit 0.
+- [ ] Simulation 0 → Pille weg, Verkauf wieder normal. Mit laufendem Auftrag: Pille und Auftragskarte überlappen nicht (auch auf dem Handy-Emulator).
+- [ ] Sprache auf Englisch → „👥 3 friends: +30% coins“.
+- [ ] **Echter Test (veröffentlichte Test-Experience):** mit einem befreundeten Konto auf denselben Server → bei beiden „👥 1 Freund: +10 %“; Freund verlässt den Server → Pille verschwindet innerhalb weniger Sekunden. Nicht befreundetes Konto → kein Bonus.
+- [ ] `GameConfig.features.friendsBonus = false` → keine Pille, Admin-Aktion fehlt, kein Bonus beim Verkauf.
+
+## MEGA UPDATE – #111 Ladebildschirm mit Tipps
+
+Eigener Ladebildschirm in `ReplicatedFirst` (`src/first/LoadingScreen.client.luau`, neu in `default.project.json`): Schriftzug „Pizza Topping Simulator“, „MEGA UPDATE“, drehende Pizza (3D-Modell `Pizza` aus `GameAssets`, sonst eine GUI-Pizza), wechselnde Tipps alle 4 s, Fortschrittsbalken. Regeln in `src/shared/LoadingTips.luau`, Zeiten in `GameConfig.loadingScreen`, Schalter `features.loadingScreen`.
+
+- [ ] Rojo neu verbinden (neuer Dienst `ReplicatedFirst` im Projekt) → im Explorer liegt `ReplicatedFirst.LoadingScreen` (LocalScript).
+- [ ] Play: Statt des Roblox-Ladebildschirms erscheint der orange Bildschirm, die Pizza dreht sich, Tipps wechseln und blenden weich über, der Balken läuft voll; nach mind. 2,5 s gleitet alles nach oben weg. Output: keine Fehler/Warnungen von `LoadingScreen`.
+- [ ] Sprache: `Workspace`-Attribut `Language` = `en` → englische Tipps, Welten-Tipp nennt den englischen Namen der letzten Welt; `de` → deutsch.
+- [ ] Langsames Laden: In Studio **File → Studio Settings → Network → Incoming Replication Lag** z. B. auf 3 setzen → der Bildschirm bleibt, ab 5 s erscheint „Tippen zum Überspringen“ (Tippen/Klicken schließt ihn), spätestens nach 15 s verschwindet er von selbst. Danach den Lag wieder auf 0.
+- [ ] Handy: Device-Emulator (z. B. iPhone SE quer, 950 × 450): Untertitel ausgeblendet, kleinere Pizza, Tipp-Karte vollständig lesbar, nichts ragt aus dem Bild.
+- [ ] 3D-Pizza: Wenn `ReplicatedStorage.GameAssets.Models.Pizza` vorhanden ist, dreht sich das Modell statt der GUI-Pizza. Zum Prüfen der Ersatz-Pizza `GameAssets` kurz umbenennen.
+- [ ] Danach erscheinen „Neu im Update“, Tutorial und Welt-Intro normal (der Ladebildschirm liegt mit `DisplayOrder` 1000 darüber, solange er da ist).
+- [ ] Schalter: `GameConfig.features.loadingScreen = false` → normaler Roblox-Ladebildschirm (nur zum Test, wieder auf `true`; das Admin-Panel kann den Schalter nicht umlegen, weil der Bildschirm vor allem anderen läuft).
+
+## MEGA UPDATE – #114 Analytics-Ereignisse
+
+Serverseitig über Roblox `AnalyticsService` (`src/server/AnalyticsService.luau`, Regeln `rules.analyticsEvents` in `GameRules`), Schalter `features.analytics`. Einmal-Ereignisse werden im Spielstand gemerkt (`analyticsLogged`), auch nach Rebirth nicht doppelt. Fehler beim Loggen landen nur als Warnung `[Analytics] …` im Output.
+
+- Onboarding-Funnel: Schritt 1 „Start“, dann je ein Schritt pro abgeschlossenem Tutorial-Schritt (2 CollectToppings, 3 SellPizza, 4 BuyUpgrade, 5 OpenEgg).
+- Funnel `WorldUnlocks`: erste Freischaltung jeder Welt (Schritt = Position in `GameConfig.worlds`, Name = Welt-Id).
+- Custom: `FirstRebirth` (einmal), `QuestClaimed` (Feld 1 = Daily/Weekly), `WheelSpin` (Wert = Drehungen), `PetMerge` (Feld 1 = neue Variante).
+
+- [ ] Nur in der privaten Test-Experience (veröffentlicht, Studio loggt nicht in den Creator Hub): Neuer Spieler spielt das Tutorial durch, kauft per Admin-Panel Münzen und schaltet Welt 2 frei, macht eine Rebirth, holt eine Quest-Belohnung ab, dreht das Glücksrad und verschmilzt Pets.
+- [ ] Creator Hub → Analytics → Funnels: „Onboarding“ zeigt die 5 Schritte, Funnel „WorldUnlocks“ die freigeschalteten Welten; Analytics → Custom Events: `FirstRebirth`, `QuestClaimed`, `WheelSpin`, `PetMerge` (kann einige Stunden dauern).
+- [ ] Studio-Play: Output ohne `[Analytics]`-Warnungen (in Studio loggt Roblox nicht, darf aber auch nicht fehlschlagen).
+- [ ] Zweite Rebirth bzw. Welt 2 nach Rebirth erneut freischalten → keine zweiten `FirstRebirth`/`WorldUnlocks`-Einträge.
+
+## MEGA UPDATE – #93 Ei-Menü mit echten Chancen
+
+Vorher: `lune run test` → alle grün (u. a. `tests/EggChances.spec.luau`).
+
+Studio, Rojo verbinden, **Play** (als Admin), zu einem Ei laufen:
+
+- [ ] Ei-Panel ohne Trank: Pets mit %, darunter „??? (Geheim) 1 : 20.000“, ganz unten **„✨ Shiny – je Pet – 1 : 200 – +50 %“**. Titel nur Ei-Name, alles dunkel.
+- [ ] Admin **Trank geben** Glück → trinken: Titel „… 🍀 aktiv!“, alle Pet-Chancen + Geheim „1 : 10.000“ grün, Shiny „1 : 100“ grün.
+- [ ] Shiny-Trank dazu: Titel „🍀✨“, Shiny „1 : 50“. Nur Shiny-Trank: Shiny grün „1 : 100“, Pet-Chancen wieder dunkel.
+- [ ] Mega-Trank allein: Titel „🧪“, Chancen wie mit Glück. Münz-/Speed-Trank allein: keine Änderung im Panel.
+- [ ] Trank läuft während das Panel offen ist ab → Panel springt ohne Neu-Öffnen zurück (Titel, Farben, Zahlen).
+- [ ] **Handy** (Device-Emulator, z. B. iPhone SE quer/hoch): Auto-Delete-Kästchen rechts in jeder normalen Zeile, nicht in Geheim/Shiny; Shiny-Zeile lesbar, Liste scrollt bis zur Shiny-Zeile, Knöpfe „1/3 öffnen“ frei; Titel mit 3 Symbolen passt.
+- [ ] Englisch: „✨ Shiny – per pet – 1 in 200“, Titel „… 🍀 active!“.
+- [ ] Schalter `effectiveEggChances = false` in `GameConfig.features`: keine Shiny-Zeile, mit Glück-Trank alter Titel „… 🍀 Glück!“ und grüne Chancen.
+
+## MEGA UPDATE – #113 Hinweise für neue Features
+
+- [ ] Mit frischem Spieler (Admin-Panel → „Alle Hinweise wieder zeigen“, dann Rejoin): Zahnrad-Kachel pulsiert mit „Einstellungen und Codes“; Antippen stoppt es, nach Rejoin nicht wieder.
+- [ ] Immer nur ein Hinweis gleichzeitig, Reihenfolge Pets → Glücksrad → Quests → Index → Einstellungen.
+- [ ] Pets: per Admin „Pet geben“ 5× das gleiche Pet → Pets-Kachel pulsiert „5 gleiche Pets? Verschmelzen!“.
+- [ ] Glücksrad: mit Gratis-Drehung (Admin „Drehungen zurücksetzen“) pulsiert „Gratis-Drehung bereit!“.
+- [ ] Quests und Index (nach dem ersten Pet) pulsieren je einmal mit kurzem Text.
+- [ ] Kachel hinter „Mehr“: Öffnen über das Mehr-Fenster zählt auch als gesehen (das Pulsieren selbst ist dann nicht sichtbar).
+- [ ] Sprache auf Englisch: Texte englisch. Mit `features.featureHints = false` pulsiert nichts davon.
+
+## MEGA UPDATE – #92 Pet-Auren und -Animationen
+
+- [ ] Per Admin-Panel einen Legendär-, Mythisch- und Geheim-Pet geben und ausrüsten: Leuchten + aufsteigende Funken in Seltenheitsfarbe, stärker je Seltenheit (Geheim am stärksten).
+- [ ] Gold-Pet (Merge oder Admin-Panel): goldenes Leuchten pulsiert. Regenbogen-Pet: Leuchten **und** Aura wechseln die Farben. Shiny-Pet glitzert weiter (#80).
+- [ ] Laufen: Pets hüpfen, im Stand schweben sie leicht. Verkaufen: eigene Pets drehen sich einmal kurz nacheinander.
+- [ ] Einstellungen → Grafik „Niedrig“: Aura-Lichter und Gold-Leuchten aus, Legendär ohne Funken, Mythisch/Geheim mit deutlich weniger. Zurück auf „Hoch“ stellt alles wieder her.
+- [ ] Volle Pet-Plätze mit Auren: keine spürbaren FPS-Einbrüche (Strg+Shift+F5 / Micro-Profiler).
+- [ ] Schalter `features.petAuras = false`: keine Auren, kein Gold-Puls, keine Drehung (Hüpfen und Regenbogen-Leuchten aus #80 bleiben).
+
+## MEGA UPDATE – #112 Neue Sounds und Musik der neuen Welten
+
+Alle Sounds stehen jetzt in **`src/shared/SoundList.luau`** (vorher `src/client/Sounds.luau`; dort nur noch das Abspielen). Leere ID = stumm, kein Fehler. Alle Sounds laufen über die SoundGroups `Music`/`Effects`, Regler und Stumm aus den Einstellungen (#76) wirken also auf jeden Eintrag. Kein eigener Schalter (rein kosmetisch).
+
+### Sound-IDs suchen (alle auf einmal)
+
+So geht's: Studio → **View → Toolbox → Creator Store → Audio** (Musik: Typ **Music**, sonst **Sound Effects**), Suchbegriff eingeben, Filter **Creator = Roblox**, anhören, **Rechtsklick → Copy Asset ID**. Dann in `src/shared/SoundList.luau` beim Schlüssel `id = ""` die Zahl eintragen (nur Ziffern, nicht in Studio ändern – Rojo überschreibt). Danach `lune run test`, Commit `Add sound IDs (#112)`, pushen, Spalte „Gewählt“ ausfüllen.
+
+| Schlüssel | Wann | Art | Suchbegriffe | Gewählt (Name, ID) |
+|---|---|---|---|---|
+| `Merge` | Pets verschmolzen (Pet-Menü) | kurz, Power-up | *power up*, *level up*, *fusion*, *magic whoosh*, *upgrade* | Phasey Synth Power Up High Pitched Rise 2, 9117297453 |
+| `Shiny` | Shiny-Pet geschlüpft (Ei-Animation) | kurz, Glitzern | *sparkle*, *twinkle*, *magic chime*, *shine*, *star* | Synth Sparkle Tone High Pitch Bell Tone Ding, 9126073001 |
+| `Secret` | Geheim-Pet geschlüpft (Animation + Banner) | länger, magische Enthüllung | *magic reveal*, *mystery*, *epic reveal*, *choir*, *legendary* | Magic Transformation 5, 9116425770 |
+| `QuestDone` | Quest geschafft (Toast, Quest-Menü) | kurz, Erfolg | *quest complete*, *success*, *achievement*, *level complete*, *ding* | Door Chime Various Two Three Note Melodies 1, 9125492333 |
+| `WheelTick` | Glücksrad: jedes Feld am Zeiger | sehr kurz (< 0,1 s), Klick | *click*, *tick*, *wheel tick*, *ratchet*, *clack* | Switch Click On Or Off Toggle Button 2, 9119717523 |
+| `WheelWin` | Glücksrad bleibt stehen | kurz, Gewinn-Jingle | *win*, *prize*, *reward jingle*, *success*, *slot win* | Slot Machine 17, 9119218533 |
+| `PetLevelUp` | Pet erreicht neues Level (Toast) | kurz, „Ding“ | *level up*, *ding*, *achievement*, *power up chime*, *success* | Power Up Sweeteners 17, 9117886786 |
+| `GoldenTopping` | Goldener Belag eingesammelt | kurz, reicher als Gem | *magic shimmer*, *golden sparkle*, *treasure*, *shine*, *glitter chime* | Magic Tone Falling Shimmer Flanged 3, 9116418035 |
+| `Badge` | Badge erhalten (Abspielen kommt mit #103) | kurz, Fanfare | *achievement*, *unlock*, *badge*, *trophy*, *success fanfare* | Kazoo Fanfare 9, 9114898840 |
+| `Music_Atlantis` | Musik Welt 8 | Schleife, ruhig-verträumt | *underwater*, *ocean*, *aquatic*, *harp*, *dreamy* | Underwater Life, 1840447016 |
+| `Music_JungleTemple` | Musik Welt 9 | Schleife, Abenteuer leicht | *jungle*, *tropical*, *adventure*, *drums*, *marimba* | Jungle Adventure, 1835780881 |
+| `Music_DesertPyramids` | Musik Welt 10 | Schleife, warm, orientalisch | *desert*, *egypt*, *arabian*, *oud*, *adventure* | Middle Eastern Desert, 1839358414 |
+| `Music_HauntedCastle` | Musik Welt 11 | Schleife, verspielt-gruselig | *spooky*, *halloween*, *playful*, *harpsichord*, *pizzicato* | Spooky Kooky D, 1847313950 |
+| `Music_DinoAge` | Musik Welt 12 (geplant) | Schleife, Urzeit-Abenteuer | *prehistoric*, *dinosaur*, *tribal drums*, *adventure*, *jungle* | Prehistoric (A), 1840422726 |
+| `Music_CrystalCave` | Musik Welt 13 (geplant) | Schleife, glitzernd-magisch | *crystal*, *cave*, *glockenspiel*, *magical*, *chimes* | Crystal Cave, 1847608911 |
+| `Music_CloudCity` | Musik Welt 14 (geplant) | Schleife, luftig-verträumt | *sky*, *dreamy*, *airy*, *flute*, *light ambient* | Aerial And Dreamy (Alt), 1836077667 |
+| `Music_PizzaParadise` | Musik Welt 15 Pizza-Paradies (#89) | Schleife, fröhlich-italienisch | *italian*, *mandolin*, *happy*, *festive*, *tarantella* | Tarantella Napoletana A, 1845878062 |
+
+Musik nicht doppelt vergeben (jede Welt eigene Musik), Lautstärke steht schon (Musik 0,25).
+
+### Studio-Prüfpunkte (nach dem Eintragen)
+
+- [ ] Output ohne „Failed to load sound“.
+- [ ] Admin-Panel: Pets/Shiny/Geheim geben bzw. Ei öffnen mit hoher Shiny-Chance → `Shiny`/`Secret` beim Schlüpfen; 5 gleiche verschmelzen → `Merge`.
+- [ ] Glücksrad drehen → Klicks beim Drehen, Jingle am Ende. Quest fertig → `QuestDone`. Pet-Level-Toast → `PetLevelUp`. Goldener Belag → `GoldenTopping`.
+- [ ] Per Admin-Panel in Welt 8–11 teleportieren → jede Welt hat ihre Musik.
+- [ ] Einstellungen: Musik-/Effekt-Regler und Stumm wirken sofort auf alle neuen Sounds.
+
+## MEGA UPDATE – #110 Juice (Münzen, Zahlen, Portale, Teleport, Lieferwagen)
+
+Schalter: `GameConfig.features.juice`. Alles rein clientseitig (`src/client/Juice.luau`, Farbstufen in `src/shared/SaleNumbers.luau`).
+
+- [ ] Pizza verkaufen → Münzen fliegen in den Zähler (wie bisher), dazu große Zahl „+123“ in der Bildschirmmitte. Normale Verkäufe weiß; ein deutlich größerer Verkauf als die letzten (≥ 1,5× / 3× / 6× Schnitt) gelb / orange / pink und größer.
+- [ ] Admin-Panel: Mythisches bzw. Geheimes Pet per Ei mit hoher Chance schlüpfen lassen → Kamera wackelt kurz beim Aufplatzen. Einstellungen „Kamera-Wackeln“ aus → kein Wackeln.
+- [ ] Portale: funkelnder Wirbel vor jeder Portalfläche in der Farbe der Zielwelt. Grafik „Niedrig“ → deutlich weniger Funken; Handy flüssig.
+- [ ] Teleport über das Portal-Menü → weiße Pizza dreht sich über den ganzen Bildschirm. Einstellung „Blitze“ aus → nur eine kleine, halbdurchsichtige Pizza.
+- [ ] Lieferung abgeben → Lieferwagen fährt nach vorn weg und kommt von hinten zurück auf seinen Platz (prüfen: fährt er in Fahrtrichtung der Kabine? Falls das importierte Modell gedreht ist, Richtung in `driveVan` anpassen). Abgabezone funktioniert weiter (Server unverändert).
+
+## MEGA UPDATE – #107 Reisender Händler
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Merchant.spec.luau`). **Modell-Import:** `assets/models/pets/MerchantCamel.fbx` wie die anderen Pets nach `ReplicatedStorage.GameAssets.Models.Pets` importieren (Name `MerchantCamel`); ohne Import zeigt das Spiel den runden Platzhalter in Mythisch-Farbe.
+
+- [ ] Play: Ohne Besuch steht auf dem Händler-Platz (Spawn-Insel links hinten) **nichts**.
+- [ ] Admin-Panel → **„Händler jetzt erscheinen lassen“**: Stand (Theke, rot-weißes Dach, Schild „🐪 Reisender Händler“) erscheint innerhalb ~1 s auf `MerchantAnchor`, Banner „Der reisende Händler ist da!“ oben.
+- [ ] Prompt „Handeln“ am Stand → Menü mit Restzeit (zählt von 10:00 runter) und Angeboten: Mega-Trank (60 💎 statt 120), Ei der besten freigeschalteten Welt mit „10x Geheim-Chance“ (60 💎), exklusives **Händler-Kamel** (750 💎, beim Admin-Besuch immer dabei).
+- [ ] Kaufen ohne Gems → „Nicht genug Gems.“; mit Gems (Admin „Gems geben“) → Trank im Trank-Inventar, Ei-Pet bzw. Kamel im Pet-Inventar; „Noch x/y“ zählt runter, danach „Ausverkauft“ (Trank 3, Ei 3, Kamel 1 pro Besuch).
+- [ ] Nach 10 Minuten verschwindet der Stand, Kauf wird abgelehnt („Der Händler ist schon weg.“).
+- [ ] Regulärer Zeitplan: alle 2 h zu geraden UTC-Stunden (01:00, 03:00 … deutscher Winterzeit) für 10 min; 2 min vorher Banner „kommt in 2 Min.“ – auf zwei Servern gleichzeitig.
+- [ ] Englisch: Banner, Menü, Schild und Prompt auf Englisch; Handy-Layout des Menüs.
+- [ ] Schalter `features.travelingMerchant = false`: kein Stand, kein Menü, Admin-Aktion ausgeblendet.
+
+## MEGA UPDATE – #103 Statistiken, 16 Badges, Profil und Titel
+
+Vorher: `lune run test` → alle grün (u. a. `tests/Profile.spec.luau`). **Badges anlegen:** die 16 Badges aus `docs/store/badges.md` im Creator Hub erstellen und die IDs in `GameConfig.badges` (`badgeId`) eintragen – bis dahin werden sie ohne Fehler übersprungen. Badges funktionieren nur im veröffentlichten Spiel bzw. Team-Test, nicht im reinen Studio-Play (Output zeigt dann evtl. eine Warnung `[Badges] …`).
+
+- [ ] Play: Kachel **„Profil“** in der Seitenleiste (nach Index). Tab „Statistiken“: Münzen verdient, Beläge gesammelt, Eier geöffnet, Spielzeit, Rebirths, höchste Welt, Pet-/Belag-Index. Beläge sammeln / Ei öffnen → Zahlen steigen nach ≤ 2 s.
+- [ ] Admin-Panel → **„Lebenszeit-Zähler erhöhen“** (z. B. Eier geöffnet 100): Tab „Badges“ zeigt Eier-Neuling/Eier-Fan als erreicht (🏅, grün), die anderen mit Fortschritt „100/1K“. Mit eingetragener ID: Toast „🏅 Badge erhalten: …“ + Badge-Sound (#112), Badge im Roblox-Profil.
+- [ ] Rejoin mit erreichten Badges → werden nachträglich vergeben (nur die noch nicht vergebenen).
+- [ ] Titel über dem Kopf: „Pizza-Neuling“; Admin „Rebirths setzen“ 1 → „Pizza-Chef“ und darunter „🔁 1“. Admin „Welt freischalten“ (Welt 5) → Titel Ofen-Profi im Tab „Titel“ freigeschaltet.
+- [ ] Tab „Titel“: „Wählen“ bei einem freigeschalteten Titel → Kopf-Titel wechselt; „Automatisch“ → bester Titel. Gesperrte zeigen „🔒 Welt 3 erreichen“ usw.
+- [ ] Admin **„Titel Wochen-Champion geben“** (7 Tage) → goldener Titel „Wochen-Champion“ über dem Kopf.
+- [ ] Zwei Spieler (Team-Test oder Studio „2 Players“): anderen Spieler anklicken/antippen → dessen Profil („👤 Name“), Tab Titel nur ansehen („Nur ansehen“, keine Wählen-Knöpfe). Beide sehen die Kopf-Titel des anderen.
+- [ ] Englisch: Menü, Badges, Titel und Kopf-Titel auf Englisch; Handy-Layout.
+- [ ] Schalter `features.profile = false` → keine Kachel; `titles = false` → keine Kopf-Titel, kein Titel-Tab; `badges = false` → keine Vergabe.
+
+## MEGA UPDATE – #109 Neue Bestenlisten und Wochen-Champion
+- [ ] Spawn-Insel: Tafeln „🥚 Eier geöffnet“ (links) und „🍕 Beläge gesammelt“ (rechts) neben der mittleren Bestenliste, Vorderseite zur Inselmitte, nichts überlappt (Bäume, Wege, Bänke).
+- [ ] Spalten „Platz / Spieler / Eier bzw. Beläge“ und Hinweis „👑 Top 3 der Woche werden Wochen-Champion!“ lesbar, Sprache in den Einstellungen auf Englisch umstellen → Texte wechseln.
+- [ ] Veröffentlichtes Spiel (Studio-Spieler mit UserId ≤ 0 werden nie eingetragen): ein paar Eier öffnen/Beläge sammeln, nach dem nächsten Speichern + max. 2 Min. erscheinen die Werte auf den Tafeln.
+- [ ] Wochen-Champion ansehen ohne eine Woche zu warten: Admin-Panel → „Titel Wochen-Champion geben“ → goldener Titel über dem Kopf. Echte Vergabe: Montag 0 Uhr (deutsche Zeit) bekommen die Top 3 der Vorwoche jeder Liste den Titel bis zum nächsten Montag (beim nächsten Beitritt, Prüfung alle 10 s). Wochen-Stores: `Leaderboard_EggsOpened_week<N>_mega1` / `Leaderboard_ToppingsCollected_week<N>_mega1`.
+- [ ] Schalter `newLeaderboards` aus → beide Tafeln fehlen; `weeklyChampion` aus → keine Wochen-Stores, kein Hinweis, keine Vergabe.
+
+## MEGA UPDATE – #104 Umgebungs-Upgrade der 7 bestehenden Welten
+- [ ] Admin-Panel → Welt freischalten/teleportieren durch Welten 1–7: neue Skript-Deko sichtbar – Pizzeria-Garten: Laternen, Blumenbeete, Glühwürmchen; Farm: Zaunstücke, Rundballen, Laternen, Glühwürmchen; Strand: Muscheln, Treibholz, Seesterne; Eisberge: Eisspitzen, Schneehaufen, fallender Schnee; Vulkan: Basaltsäulen, Lava-Funken, Ascherauch; Candy Land: Lollis, Zuckerstangen, Gummibonbons; Weltraum: Kristalle, Krater, funkelnde Sterne.
+- [ ] Nichts steht auf Feld, Hauptweg, vor Stationen oder im Kamerabereich beim Benutzen von Ofen/Shop/Ei/Telefon/Van/Portal; nirgends hängenbleiben (nur Laternenpfosten, Zaunpfosten, Ballen, Basalt, Lolli-/Zuckerstangen, eine Eisspitze/Kristall pro Gruppe sind fest).
+- [ ] FPS am PC (Strg+Shift+F5) in jeder Welt ~60; Handy mit Grafik „Niedrig“ flüssig (Partikel auf 30 %, Kappen/Blüten/Nebenteile ausgeblendet).
+- [ ] Laternen-Gläser haben Tag `NightLight` + Attribut `NightLight` und ein ausgeschaltetes PointLight „NightLight“ (für Tag/Nacht #105) – tagsüber leuchten sie nicht.
+- [ ] Schalter `worldDeco` aus → keine Skript-Deko in allen Welten.
+
+## MEGA UPDATE – #105 Tag-Nacht-Wechsel und Wetter
+
+- [ ] **Tag-Nacht**: Im Pizzeria-Garten ein paar Minuten spielen – das Licht wandert (ein Tag = 20 min, Nacht ca. 19:30–5:30 Uhr, also rund 8 min). Nachts leuchten die Laternen (#104: Glas wird Neon, PointLight an), um den Spieler fliegen Glühwürmchen. Nacht nicht zu dunkel? Sonst `dayNight.nightStarts/nightEnds` anpassen.
+- [ ] Im **Weltraum** bleibt das feste Licht (kein Wechsel, keine Glühwürmchen); zurück in einer anderen Welt läuft die Uhr weiter.
+- [ ] **Wetter**: Admin-Panel → „Wetter jetzt starten“ → Welt wählen, in die Welt gehen: Partikel über dem Spieler (Regen/Schnee/Asche/Zuckerregen/Blasen/Sand …), oben rechts die blaue Anzeige „🌧️ Regen: +20 % Beläge (1:59)“ mit Countdown. Nach 2 min hört es auf.
+- [ ] Während des Wetters füllen sich leere Belag-Plätze sichtbar schneller nach; goldene Beläge nicht häufiger.
+- [ ] **Gewitter** (Spukschloss): Blitze (kurzer heller Bildschirm-Blitz) alle 6–14 s; mit Einstellung „Bildschirm-Blitze“ aus nur Regen (und Donner, sobald die Sound-ID da ist).
+- [ ] **Grafik Niedrig**: deutlich weniger Wetter-Partikel und Glühwürmchen (30 %), FPS am Handy ok.
+- [ ] Englisch (Attribut `Language = en`): Anzeige „Rain: +20% toppings“, Admin-Aktion „Start weather now“.
+- [ ] Schalter `weather` bzw. `dayNight` in `GameConfig.features` aus: kein Wetter/kein Bonus bzw. festes Tageslicht.
+- [ ] Sound-ID für `Thunder` in `src/shared/SoundList.luau` eintragen (Suchbegriffe dort).
+
+## MEGA UPDATE – #100 Geheime Truhen (Welt 3, 6, 9, 12, 15)
+
+- [ ] Truhen stehen versteckt: Welt 3 Strand hinter dem Leuchtturm, Welt 6 Candy-Land hinter dem Kuchen (beide linke Terrasse), Welt 9 hinter dem Tempel, Welt 12 und 15 auf der rechten Terrasse. Nicht im Weg, vom Hauptweg aus verdeckt? Holzkiste mit Goldbändern sieht ok aus und steht nicht in der Luft/im Boden?
+- [ ] Admin-Panel: Welten per Rebirths/Freischalten öffnen, zur Truhe laufen: ab ~30 Studs funkelt sie, Prompt „Öffnen“ (en: „Open“), Toast „Geheime Truhe gefunden! +5 Gems“, Gem-Sound, Gems +5 (seit #108 5 statt 10).
+- [ ] Danach: kein Funkeln, kein Prompt mehr an dieser Truhe; andere Truhen gehen weiter. Admin „Tage vorspulen“ (1) → nach max. 1 Minute funkelt sie wieder und lässt sich öffnen.
+- [ ] Quest „Öffne geheime Truhe(n)“ (ab Welt 3) zählt beim Öffnen hoch.
+- [ ] Grafik „Niedrig“: Funkeln deutlich schwächer, aber sichtbar.
+- [ ] Feature-Schalter `hiddenChests = false`: keine Truhen, keine Truhen-Quests.
+
+## MEGA UPDATE – #115 Icon, Thumbnails und Spielbeschreibung
+
+Nicht in Studio, sondern im Creator Hub – erst beim öffentlichen Start des Updates (nichts vorher veröffentlichen). Alles steht in `docs/store/mega-update.md`.
+- [ ] Bilder ansehen (`docs/store/mega/`): Passt der Look? Ist der Text auf dem Handy-Kachelformat noch lesbar? Bei Änderungswünschen: `python tools/blender/render_mega.py <szene> --preview`.
+- [ ] Icon `Icon.png` hochladen (Configure → Icon). Die Thumbnails in der Reihenfolge 1–4 hochladen, die deutschen als Hauptbilder. Die englischen kommen unter Localization → Englisch.
+- [ ] Titel und Beschreibung (de) unter Basic Info eintragen, die englische Fassung unter Localization → Englisch → Experience Information.
+- [ ] Vor dem Eintragen prüfen, ob nach #108 noch alles stimmt (die Texte nennen absichtlich keine Preise/Chancen, nur „8 neue Welten / 15 Welten“).
+- [ ] Spielseite im Browser (Desktop + Handy-App) ansehen: Icon, Thumbnails, Emojis korrekt dargestellt.
+
+## MEGA UPDATE – #108 Balancing-Umbau auf ~40 Stunden
+
+Nur Zahlen geändert (Tabellen in `docs/balancing.md`). Neuer DataStore, also frisch starten. Mit Stoppuhr prüfen, ob sich das Modell (2 Runden pro Minute) echt anfühlt:
+- [ ] **Schneller Einstieg:** neuer Spieler (ohne Admin) – Salami 2, Pilz 4, Mozzarella 10 Münzen; nach ~3 Runden reicht es für das erste Pizza-Platz-Upgrade (15). Bauernhof (75) nach ~3–6 Minuten, Strand (690) nach ~13 Minuten, Eisberge (12.000) nach ~30 Minuten.
+- [ ] **Erster Rebirth** (300.000) nach etwa 70–90 Minuten in Welt 4; Rebirth-Menü zeigt ×1 → ×1,25 und „Öffnet: Vulkan, Süßigkeitenland“. Danach Welt 1–4 in ~10 Minuten wieder kaufen, Vulkan kostet 150.000.
+- [ ] Admin-Panel → **Rebirths setzen** (z. B. 10, 20, 29) und **Münzen geben** (Rebirth-Preis = 300.000 × 2^Rebirths, z. B. 29 → 161 Bio): Preise im Rebirth-Menü, an den Toren und im Portal-Menü passen zur Tabelle (Welt 15: 260 Bio, ab 10 Rebirths), große Zahlen lesbar („322 Bio“, ab 10^15 „Brd“/„Qa“).
+- [ ] **Pets:** Garten-Ei bestes Pet +37 %, Stein-Ofen-Ei +55 %, Göttliches Ei bis +1251 %; Pet-Plätze im Welt-1-Shop 40 / 120 Gems, neue Stufen 9 / 10 / 11 Plätze in den Shops von Welt 10 / 12 / 15 (750 / 950 / 1.200 Gems); Inventar startet bei 75, neue Stufen 600 / 750 / 900 (Shop Welt 10 / 12 / 15).
+- [ ] **Gems an einem Tag** (Admin „Tage vorspulen“ zum Testen): Geschenke 3 / 4 / Trank / Trank / 4 / 5 + Trank, Kalender-Tag 1–7: 3 / 6 / Trank / Trank / 10 / 2 Tränke / 35 + 3 Tränke, Truhen +5, Lieferaufträge geben seltener Gems (7 %) und öfter Tränke.
+- [ ] Tränke im Shop: Shiny 35, Gold 35, Mega 90 Gems; Händler-Mega 45.
+- [ ] Gefühl: lohnen sich Eier in den neuen Welten (Preis ≈ ein paar Minuten Einkommen)? Durchläufe 45–90 Minuten realistisch? Abweichungen notieren und `docs/balancing.md` → „Neu rechnen“ folgen.

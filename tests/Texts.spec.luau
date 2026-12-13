@@ -99,6 +99,14 @@ describe("Texts.shortNumber", function()
 		expect(Texts.shortNumber("en", 3.45e12)).toBe("3.4T")
 		expect(Texts.shortNumber("en", 123e9)).toBe("123B")
 	end)
+
+	it("has short forms up to 10^18 for late rebirth prices (#108)", function()
+		expect(Texts.shortNumber("de", 322e12)).toBe("322 Bio")
+		expect(Texts.shortNumber("de", 6.4e15)).toBe("6,4 Brd")
+		expect(Texts.shortNumber("de", 2e18)).toBe("2 Trio")
+		expect(Texts.shortNumber("en", 6.4e15)).toBe("6.4Qa")
+		expect(Texts.shortNumber("en", 2e18)).toBe("2Qi")
+	end)
 end)
 
 describe("Texts.integer", function()
@@ -106,6 +114,15 @@ describe("Texts.integer", function()
 		expect(Texts.integer("de", 2500000)).toBe("2.500.000")
 		expect(Texts.integer("en", 2500000)).toBe("2,500,000")
 		expect(Texts.integer("en", 12.7)).toBe("12")
+	end)
+end)
+
+describe("Texts.percent (#94)", function()
+	it("writes a share as percent with one decimal per language", function()
+		expect(Texts.percent("de", 0.012)).toBe("1,2")
+		expect(Texts.percent("en", 0.012)).toBe("1.2")
+		expect(Texts.percent("de", 0.02)).toBe("2")
+		expect(Texts.percent("en", 0.01)).toBe("1")
 	end)
 end)
 
@@ -130,7 +147,7 @@ describe("Texts.render (3D signs, #71)", function()
 		expect(Texts.render("de", "sign.sell")).toBe("VERKAUFEN")
 		expect(Texts.render("de", "sign.ovenWorld", { world = "Pilzwald" })).toBe("Ofen (Pilzwald) – hier verkaufen")
 		expect(Texts.render("de", "sign.gate", { world = "Pilzwald", price = { integer = 1500000 } })).toBe(
-			"🔒 Pilzwald\n1.500.000 Münzen"
+			"🔒 Pilzwald\n1,5 Mio Münzen"
 		)
 		expect(Texts.render("de", "sign.gateRebirths", {
 			world = "Vulkan",
@@ -167,5 +184,43 @@ describe("Texts.render (3D signs, #71)", function()
 				de = board.title,
 			})
 		end
+	end)
+	it("has a text for every key the game code asks for (#72 review)", function()
+		local fs = require("@lune/fs")
+		local missing = {}
+		local function scan(dir: string)
+			for _, name in fs.readDir(dir) do
+				local path = `{dir}/{name}`
+				if fs.isDir(path) then
+					scan(path)
+				elseif string.sub(name, -5) == ".luau" then
+					local source = fs.readFile(path)
+					for _, call in { "Lang%.t", "SignText%.set", "Texts%.render" } do
+						for key in string.gmatch(source, call .. '%(%s*"(%a[%w_]*%.[%w_.]*[%w_])"') do
+							if Texts.strings[key] == nil then
+								table.insert(missing, `{path}: {key}`)
+							end
+						end
+					end
+				end
+			end
+		end
+		scan("src")
+		local GameConfig = require("../src/shared/GameConfig")
+		for _, badge in GameConfig.badges do
+			for _, key in { `badge.{badge.id}.name`, `badge.{badge.id}.desc` } do
+				if Texts.strings[key] == nil then
+					table.insert(missing, key)
+				end
+			end
+		end
+		for _, title in GameConfig.titles do
+			for _, key in { `title.{title.id}`, `title.{title.id}.how` } do
+				if Texts.strings[key] == nil then
+					table.insert(missing, key)
+				end
+			end
+		end
+		expect(missing).toEqual({})
 	end)
 end)

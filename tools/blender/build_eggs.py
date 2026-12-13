@@ -59,7 +59,8 @@ def read_looks():
     """Egg id -> look dict, parsed from the `look = { ... }` lines in GameConfig.luau."""
     text = open(CONFIG, encoding="utf-8").read()
     looks = {}
-    for egg_id, body in re.findall(r"\n\t\t(\w+Egg) = \{\n\t\t\tdisplayName = \"[^\"]+\",\n\t\t\tlook = \{([^}]*)\}", text):
+    pattern = r"\n\t\t(\w+Egg) = \{\n\t\t\tdisplayName = \"[^\"]+\",\n(?:\t\t\tdisplayNameEn = \"[^\"]+\",\n)?\t\t\tlook = \{([^}]*)\}"
+    for egg_id, body in re.findall(pattern, text):
         look = {}
         for key, value in re.findall(r"(\w+) = (\"[^\"]*\"|true|false)", body):
             look[key] = value.strip('"') if value.startswith('"') else value == "true"
@@ -346,6 +347,184 @@ def pattern_stars(look):
     return objs
 
 
+def pattern_bubbles(look):
+    """Atlantis (#82): rising bubbles - rings of different sizes with a small dot inside."""
+    objs = []
+    bubbles = [(0.0, -0.3, 0.3), (1.2, 0.05, 0.24), (2.5, -0.45, 0.28), (-1.3, 0.2, 0.26), (-2.6, -0.1, 0.22),
+               (0.6, 0.45, 0.18), (-0.5, 0.6, 0.15), (1.9, 0.62, 0.13), (3.0, 0.3, 0.17), (-2.0, 0.55, 0.12),
+               (0.3, -0.75, 0.2), (-1.0, -0.65, 0.17)]
+    for i, (theta, u, r) in enumerate(bubbles):
+        bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=r * 0.18, major_segments=16, minor_segments=5)
+        o = bpy.context.active_object
+        objs.append(on_surface(o, theta, u, lift=0.0, spin=i))
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r * 0.22)
+        dot = bpy.context.active_object
+        dot.scale = (1, 1, 0.4)
+        bpy.ops.object.transform_apply(scale=True)
+        objs.append(on_surface(dot, theta + r * 0.25, u + r * 0.2, lift=0.0, spin=0))
+    return objs
+
+
+def pattern_vines(look):
+    """Jungle temple (#83): two lianas winding up around the egg with small leaves on them."""
+    def keep(t, u):
+        for phase in (0.0, math.pi):
+            # The vine climbs: one full turn from the bottom to the top.
+            if abs(angle_diff(t, phase + (u + 1) * math.pi)) < 0.16:
+                return True
+        return False
+
+    objs = [shell_region(keep, cuts=4)]
+    for phase in (0.0, math.pi):
+        for i, u in enumerate((-0.6, -0.3, 0.0, 0.3, 0.6)):
+            theta = phase + (u + 1) * math.pi + (0.28 if i % 2 else -0.28)
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.2)
+            o = bpy.context.active_object
+            o.scale = (1, 0.45, 0.18)
+            bpy.ops.object.transform_apply(scale=True)
+            objs.append(on_surface(o, theta, u, lift=0.0, spin=0.8 if i % 2 else -0.8))
+    return [o for o in objs if o]
+
+
+def pattern_zigzag(look):
+    """Desert Pyramids (#84): two zigzag bands like rows of little pyramids."""
+
+    def tri(x):
+        x = (x / (2 * math.pi)) % 1
+        return 1 - 4 * abs(x - 0.5)
+
+    def keep(t, u):
+        for base, shift in ((-0.3, 0.0), (0.32, math.pi / 6)):
+            if abs(u - (base + 0.14 * tri(6 * t + shift))) < 0.085:
+                return True
+        return False
+
+    return [shell_region(keep, cuts=5)]
+
+
+def bat_mesh(size, depth):
+    """Flat bat silhouette (wings spread, little ears) around the origin, extruded along Z."""
+    half = [(0.0, 0.32), (0.08, 0.42), (0.12, 0.26), (0.22, 0.2), (0.5, 0.38), (0.95, 0.3),
+            (0.82, 0.08), (0.66, 0.12), (0.56, -0.08), (0.4, 0.0), (0.28, -0.16), (0.12, -0.1),
+            (0.0, -0.28)]
+    pts = half + [(-x, y) for x, y in reversed(half[1:-1])]
+    mesh = bpy.data.meshes.new("Bat")
+    bm = bmesh.new()
+    bottom = [bm.verts.new((x * size, y * size, 0)) for x, y in pts]
+    top = [bm.verts.new((x * size, y * size, depth)) for x, y in pts]
+    n = len(pts)
+    bm.faces.new(list(reversed(bottom)))
+    bm.faces.new(top)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((bottom[i], bottom[j], top[j], top[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("Bat", mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def pattern_bats(look):
+    """Haunted castle (#85): a flock of little bat silhouettes flying around the egg and a
+    round moon on one side."""
+    objs = []
+    bats = [(0.0, 0.15, 0.36), (1.3, -0.25, 0.3), (2.6, 0.3, 0.32), (-1.3, 0.4, 0.28), (-2.5, -0.2, 0.3),
+            (0.7, 0.62, 0.2), (-0.6, -0.5, 0.24), (1.9, 0.7, 0.16), (-2.0, 0.75, 0.15)]
+    for i, (theta, u, r) in enumerate(bats):
+        objs.append(on_surface(bat_mesh(r, 0.05), theta, u, lift=-0.02, spin=0.3 * ((i % 3) - 1)))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.26, depth=0.05)
+    objs.append(on_surface(bpy.context.active_object, 3.3, -0.55, lift=-0.02))
+    return objs
+
+
+def pattern_footprints(look):
+    """Dino Age (#86): a trail of three-toed dino footprints walking up around the egg -
+    an oval heel pad with three pointed toes each."""
+    objs = []
+    steps = [(-2.6, -0.6), (-1.9, -0.35), (-1.2, -0.1), (-0.5, 0.15), (0.2, 0.38), (0.9, 0.58),
+             (1.7, -0.45), (2.4, -0.15), (3.0, 0.2)]
+    for i, (theta, u) in enumerate(steps):
+        spin = 0.5 + (0.25 if i % 2 else -0.25)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.13, depth=0.05)
+        heel = bpy.context.active_object
+        heel.scale = (1, 1.25, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        objs.append(on_surface(heel, theta, u, lift=-0.02, spin=spin))
+        for k in (-1, 0, 1):
+            bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.06, radius2=0.0, depth=0.05)
+            toe = bpy.context.active_object
+            toe.scale = (1, 2.4, 1)
+            bpy.ops.object.transform_apply(scale=True)
+            objs.append(on_surface(toe, theta + k * 0.09, u + 0.17 - abs(k) * 0.03, lift=-0.02, spin=spin + k * 0.45))
+    return objs
+
+
+def pattern_crystals(look):
+    """Crystal Cave (#87): clusters of small faceted crystals sprouting from the shell -
+    three leaning six-sided points per cluster, in rings around the egg."""
+    objs = []
+    spots = [(-2.5, -0.5), (-1.3, -0.15), (0.0, -0.5), (1.3, -0.2), (2.6, -0.45),
+             (-1.9, 0.35), (-0.6, 0.55), (0.7, 0.3), (2.0, 0.5)]
+    for i, (theta, u) in enumerate(spots):
+        for k in (-1, 0, 1):
+            bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.07, radius2=0.0, depth=0.24 - abs(k) * 0.06)
+            shard = bpy.context.active_object
+            bpy.ops.object.transform_apply(scale=True)
+            objs.append(on_surface(shard, theta + k * 0.1, u + abs(k) * 0.04, lift=0.08, spin=i * 0.7 + k))
+    return objs
+
+
+def pattern_clouds(look):
+    """Cloud City (#88): little puffy clouds around the egg - three flattened balls each,
+    the middle one bigger, in two staggered rings."""
+    objs = []
+    spots = [(-2.6, -0.35), (-1.3, -0.4), (0.0, -0.3), (1.3, -0.45), (2.6, -0.3),
+             (-1.95, 0.35), (-0.65, 0.4), (0.65, 0.3), (1.95, 0.42)]
+    for i, (theta, u) in enumerate(spots):
+        for k, (dt, r) in enumerate(((-0.13, 0.1), (0.0, 0.14), (0.13, 0.1))):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=7, radius=r)
+            puff = bpy.context.active_object
+            puff.scale = (1, 1, 0.45)
+            bpy.ops.object.transform_apply(scale=True)
+            objs.append(on_surface(puff, theta + dt, u + (0.03 if k == 1 else 0.0), lift=0.0, spin=i))
+    return objs
+
+
+def slice_mesh(r, depth):
+    """A little pizza slice: a flat triangle (tip down) with a rounded crust edge on top."""
+    verts = [(0.0, -r)]
+    for i in range(7):
+        a = math.radians(60 + i * 10)
+        verts.append((math.cos(a) * r * 1.15, math.sin(a) * r * 0.55 + r * 0.15))
+    mesh = bpy.data.meshes.new("Slice")
+    bm = bmesh.new()
+    n = len(verts)
+    bottom = [bm.verts.new((x, y, 0)) for x, y in verts]
+    top = [bm.verts.new((x, y, depth)) for x, y in verts]
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((bottom[i], bottom[j], top[j], top[i]))
+    bm.faces.new(list(reversed(bottom)))
+    bm.faces.new(top)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("Slice", mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def pattern_slices(look):
+    """Pizza Paradise (#89): little pizza slices around the egg in two staggered rings."""
+    objs = []
+    spots = [(-2.6, -0.3, 0.32), (-1.3, -0.4, 0.3), (0.0, -0.3, 0.34), (1.3, -0.42, 0.3), (2.6, -0.32, 0.32),
+             (-1.95, 0.38, 0.24), (-0.65, 0.42, 0.24), (0.65, 0.34, 0.26), (1.95, 0.42, 0.24)]
+    for i, (theta, u, r) in enumerate(spots):
+        objs.append(on_surface(slice_mesh(r, 0.05), theta, u, lift=-0.02, spin=0.5 * (i % 3) - 0.5))
+    return objs
+
+
 PATTERNS = {
     "Spots": pattern_spots,
     "Stripes": pattern_stripes,
@@ -354,6 +533,14 @@ PATTERNS = {
     "Cracks": pattern_cracks,
     "Swirl": pattern_swirl,
     "Stars": pattern_stars,
+    "Bubbles": pattern_bubbles,
+    "Vines": pattern_vines,
+    "Zigzag": pattern_zigzag,
+    "Bats": pattern_bats,
+    "Footprints": pattern_footprints,
+    "Crystals": pattern_crystals,
+    "Clouds": pattern_clouds,
+    "Slices": pattern_slices,
 }
 
 

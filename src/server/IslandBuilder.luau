@@ -4,13 +4,175 @@
 -- comes from the plan, so the Blender previews (tools/blender/render_islands.py) show
 -- exactly what is built here.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Features = require(ReplicatedStorage.Shared.Features)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local IslandPlan = require(ReplicatedStorage.Shared.IslandPlan)
 local ModelLibrary = require(ReplicatedStorage.Shared.ModelLibrary)
 local WorldDeco = require(script.Parent.WorldDeco)
 
 local IslandBuilder = {}
+
+local features = Features.new(GameConfig.features)
+
+-- Optional decoration (PartSpec.detail): the client hides it on graphics "Low" (#76,
+-- client/GraphicsQuality.DETAIL_TAG).
+local DETAIL_TAG = "GraphicsDetail"
+
+-- Rising bubbles of the Atlantis deco (#82): small, light, a little wobbly. The client
+-- lowers the rate on graphics "Low" (GraphicsQuality).
+local function bubbles(p: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Bubbles"
+	emitter.Color = ColorSequence.new(p.Color)
+	emitter.LightEmission = 0.5
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(0.8, 0.4),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 0.7),
+	})
+	emitter.Rate = 6
+	emitter.Lifetime = NumberRange.new(4, 6)
+	emitter.Speed = NumberRange.new(3, 5)
+	emitter.SpreadAngle = Vector2.new(10, 10)
+	emitter.Acceleration = Vector3.new(0, 1, 0)
+	emitter.RotSpeed = NumberRange.new(-40, 40)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.Parent = p
+end
+
+-- Fireflies of the jungle deco (#83): tiny glowing dots drifting slowly in all
+-- directions, fading in and out.
+local function fireflies(p: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Fireflies"
+	emitter.Color = ColorSequence.new(p.Color)
+	emitter.LightEmission = 1
+	emitter.Brightness = 3
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.1),
+		NumberSequenceKeypoint.new(0.5, 0.6),
+		NumberSequenceKeypoint.new(0.75, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(0.22)
+	emitter.Rate = 3
+	emitter.Lifetime = NumberRange.new(5, 8)
+	emitter.Speed = NumberRange.new(0.4, 1.2)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 0.5
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.Parent = p
+end
+
+-- Low mist of the jungle deco (#83): big, very faint puffs creeping over the ground.
+local function mist(p: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Mist"
+	emitter.Color = ColorSequence.new(p.Color)
+	emitter.LightEmission = 0.2
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.82),
+		NumberSequenceKeypoint.new(0.7, 0.86),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(5, 10)
+	emitter.Rate = 1.2
+	emitter.Lifetime = NumberRange.new(9, 13)
+	emitter.Speed = NumberRange.new(0.3, 0.8)
+	emitter.SpreadAngle = Vector2.new(80, 5)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Acceleration = Vector3.new(0, -0.02, 0)
+	emitter.RotSpeed = NumberRange.new(-6, 6)
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.Parent = p
+end
+
+-- Particles of the old-world deco (#104). Like all emitters they run at 30 % on
+-- graphics "Low" (GraphicsQuality). Snowfall: slow flakes drifting down from high up.
+local function snowfall(p: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Snowfall"
+	emitter.Color = ColorSequence.new(p.Color)
+	emitter.LightEmission = 0.3
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.1, 0.15),
+		NumberSequenceKeypoint.new(0.85, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(0.3)
+	emitter.Rate = 8
+	emitter.Lifetime = NumberRange.new(8, 11)
+	emitter.Speed = NumberRange.new(2, 3)
+	emitter.SpreadAngle = Vector2.new(15, 15)
+	emitter.EmissionDirection = Enum.NormalId.Bottom
+	emitter.Acceleration = Vector3.new(0.3, 0, 0)
+	emitter.RotSpeed = NumberRange.new(-30, 30)
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.Parent = p
+end
+
+-- Lava sparks: small glowing dots shooting up and falling back, fading out.
+local function embers(p: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Embers"
+	emitter.Color = ColorSequence.new(p.Color, Color3.fromRGB(255, 220, 120))
+	emitter.LightEmission = 1
+	emitter.Brightness = 2
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.7, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(0.25, 0.05)
+	emitter.Rate = 5
+	emitter.Lifetime = NumberRange.new(1.5, 2.5)
+	emitter.Speed = NumberRange.new(6, 10)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Acceleration = Vector3.new(0, -6, 0)
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.Parent = p
+end
+
+-- Twinkling stars hanging in the air above the moon island.
+local function stars(p: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Stars"
+	emitter.Color = ColorSequence.new(p.Color)
+	emitter.LightEmission = 1
+	emitter.Brightness = 2
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0),
+		NumberSequenceKeypoint.new(0.5, 0.5),
+		NumberSequenceKeypoint.new(0.7, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(0.35)
+	emitter.Rate = 3
+	emitter.Lifetime = NumberRange.new(3, 5)
+	emitter.Speed = NumberRange.new(0, 0.2)
+	emitter.RotSpeed = NumberRange.new(-20, 20)
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.Parent = p
+end
+
+-- Lamps that light up at night (PartSpec.night, #104): tag + attribute for the day/night
+-- cycle (#105) and a PointLight that stays off until then.
+IslandBuilder.NIGHT_TAG = "NightLight"
 
 local SHAPES: { [string]: Enum.PartType } = {
 	Block = Enum.PartType.Block,
@@ -96,6 +258,24 @@ function IslandBuilder.part(spec: IslandPlan.PartSpec, parent: Instance): BasePa
 		smoke.RotSpeed = NumberRange.new(-15, 15)
 		smoke.EmissionDirection = Enum.NormalId.Top
 		smoke.Parent = p
+	elseif spec.role == "Bubbles" then
+		p.CastShadow = false
+		bubbles(p)
+	elseif spec.role == "Fireflies" then
+		p.CastShadow = false
+		fireflies(p)
+	elseif spec.role == "Mist" then
+		p.CastShadow = false
+		mist(p)
+	elseif spec.role == "Snowfall" then
+		p.CastShadow = false
+		snowfall(p)
+	elseif spec.role == "Embers" then
+		p.CastShadow = false
+		embers(p)
+	elseif spec.role == "Stars" then
+		p.CastShadow = false
+		stars(p)
 	elseif spec.name == "FountainSpout" then
 		local spray = Instance.new("ParticleEmitter")
 		spray.Color = ColorSequence.new(Color3.fromRGB(190, 235, 255))
@@ -115,13 +295,32 @@ function IslandBuilder.part(spec: IslandPlan.PartSpec, parent: Instance): BasePa
 		light.Brightness = 1.2
 		light.Parent = p
 	end
+	if spec.night then
+		p:SetAttribute("NightLight", true)
+		CollectionService:AddTag(p, IslandBuilder.NIGHT_TAG)
+		local light = Instance.new("PointLight")
+		light.Name = "NightLight"
+		light.Color = p.Color
+		light.Range = 12
+		light.Brightness = 1.5
+		light.Enabled = false
+		light.Parent = p
+	end
+	if spec.detail then
+		p.CastShadow = false
+		CollectionService:AddTag(p, DETAIL_TAG)
+	end
 	p.Parent = parent
 	return p
 end
 
+-- All parts of a plan; the scripted world deco (#82) only with features.worldDeco.
 function IslandBuilder.parts(specs: { IslandPlan.PartSpec }, parent: Instance)
+	local withDeco = features.enabled("worldDeco")
 	for _, spec in specs do
-		IslandBuilder.part(spec, parent)
+		if withDeco or not spec.deco then
+			IslandBuilder.part(spec, parent)
+		end
 	end
 end
 

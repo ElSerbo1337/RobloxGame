@@ -1,5 +1,6 @@
 -- Small, stable game config for tests, so balancing changes in GameConfig don't break them.
 return {
+	admin = { userIds = { 42 } },
 	pizza = { startCapacity = 2 },
 	collect = { range = 10, autoRadius = 3 },
 	toppingField = { count = 4, respawnSeconds = 5 },
@@ -45,6 +46,19 @@ return {
 			currency = "Gems",
 			levels = { { price = 150, value = 3 } },
 		},
+		-- Golden topping chance (#94); hidden while features.goldenToppings is false.
+		GoldLuck = {
+			displayName = "Gold-Glück",
+			currency = "Gems",
+			feature = "goldenToppings",
+			levels = {
+				{ price = 10, value = 0.012 },
+				{ price = 20, value = 0.014 },
+				{ price = 30, value = 0.016 },
+				{ price = 40, value = 0.018 },
+				{ price = 50, value = 0.02 },
+			},
+		},
 	},
 	shops = {
 		SmallShop = {
@@ -75,6 +89,10 @@ return {
 			-- Potions sold at this shop's gem counter.
 			potions = { "Coins", "Luck", "Speed" },
 		},
+		GoldShop = {
+			worldId = "PizzeriaGarden",
+			offers = { { upgrade = "GoldLuck", maxLevel = 5 } },
+		},
 		-- Stands in a world that must be unlocked first.
 		BeachShop = {
 			worldId = "Beach",
@@ -95,8 +113,17 @@ return {
 		toppingMin = 1,
 		toppingMax = 3,
 	},
+	-- Golden toppings (#94): chance per spawned topping (before Gold Luck) and value factor.
+	-- 0 here keeps the ToppingField draw order of other tests; GoldenToppings.spec sets its own chance.
+	goldenToppings = { chance = 0, valueMultiplier = 10 },
 	-- New HUD buttons that pulse until the player opened them once.
-	hints = { "Gifts", "Rebirth" },
+	hints = { "Gifts", "Rebirth", "WhatsNew1" },
+	-- Spawn marketplace (#106): one-time "What's new" window and the countdown target.
+	spawnMarket = {
+		whatsNewHint = "WhatsNew1",
+		countdownTo = { year = 2026, month = 12, day = 18 },
+		countdownRefreshSeconds = 60,
+	},
 	-- Income estimate: rounds (collect + sell a full pizza) per minute.
 	income = { roundsPerMinute = 2 },
 	-- Play time gifts: reached after `minutes` of play time on a (German) day.
@@ -117,6 +144,91 @@ return {
 		{ rewards = { { kind = "Gems", amount = 20 } } },
 		{ rewards = { { kind = "Potion", amount = 2 } } },
 		{ rewards = { { kind = "Gems", amount = 50 }, { kind = "Potion", amount = 3 } } },
+	},
+	-- 30-day login calendar (#101, feature loginCalendar30, used instead of loginCalendar
+	-- while on): days 1-7 like loginCalendar; days 8-29 give (day) gems, day 14 50 gems
+	-- + 2 potions, day 30 the pet Dragon + 100 gems. `big` marks the big reward days.
+	loginCalendar30 = (function()
+		local days = {
+			{ rewards = { { kind = "Gems", amount = 5 } } },
+			{ rewards = { { kind = "Gems", amount = 10 } } },
+			{ rewards = { { kind = "Potion", amount = 1 } } },
+			{ rewards = { { kind = "Potion", amount = 1 } } },
+			{ rewards = { { kind = "Gems", amount = 20 } } },
+			{ rewards = { { kind = "Potion", amount = 2 } } },
+			{ big = true, rewards = { { kind = "Gems", amount = 50 }, { kind = "Potion", amount = 3 } } },
+		}
+		for day = 8, 29 do
+			days[day] = { rewards = { { kind = "Gems", amount = day } } }
+		end
+		days[14] = { big = true, rewards = { { kind = "Gems", amount = 50 }, { kind = "Potion", amount = 2 } } }
+		days[30] = {
+			big = true,
+			rewards = { { kind = "Pet", amount = 1, petId = "Dragon" }, { kind = "Gems", amount = 100 } },
+		}
+		return days
+	end)(),
+	-- Hidden chests (#100): 10 gems a day per chest.
+	hiddenChests = { gems = 10, reach = 12, sparkleDistance = 30, worlds = { "Farm", "Beach" } },
+	-- Lucky wheel (#98): free spins per German day (+1 after bonusSpinMinutes of play time
+	-- that day), more for spinPrice gems. Fields drawn by weight; "Coins" pays `minutes` of
+	-- income (incomePerMinute, at least minCoins).
+	luckyWheel = {
+		spinPrice = 25,
+		freeSpinsPerDay = 1,
+		bonusSpinMinutes = 30,
+		minCoins = 10,
+		fields = {
+			{ id = "Coins5", weight = 30, rewards = { { kind = "Coins", minutes = 5 } } },
+			{ id = "Gems5", weight = 20, rewards = { { kind = "Gems", amount = 5 } } },
+			{ id = "Potion1", weight = 15, rewards = { { kind = "Potion", amount = 1 } } },
+			{ id = "Gems10", weight = 10, rewards = { { kind = "Gems", amount = 10 } } },
+			{ id = "Coins15", weight = 10, rewards = { { kind = "Coins", minutes = 15 } } },
+			{ id = "Potion2", weight = 8, rewards = { { kind = "Potion", amount = 2 } } },
+			{ id = "Gems25", weight = 5, rewards = { { kind = "Gems", amount = 25 } } },
+			{
+				id = "Jackpot",
+				weight = 2,
+				jackpot = true,
+				rewards = { { kind = "Gems", amount = 100 }, { kind = "Potion", amount = 3 } },
+			},
+		},
+	},
+	-- Quests (#97): small numbers so tests can finish them quickly.
+	quests = {
+		dailyCount = 3,
+		weeklyCount = 2,
+		dailyRewards = {
+			{ kind = "Gems", amount = 8, weight = 1 },
+			{ kind = "Potion", amount = 1, weight = 1 },
+		},
+		weeklyRewards = { { kind = "Gems", amount = 30, weight = 1 } },
+		bonusRewards = { { kind = "Gems", amount = 20 }, { kind = "Potion", amount = 1 } },
+		freeRerolls = 1,
+		rerollGems = 10,
+		streakDays = 3,
+		streakRewards = { { kind = "Gems", amount = 100 }, { kind = "Potion", amount = 1, potionId = "Speed" } },
+		kinds = {
+			{ id = "CollectToppings", daily = { base = 4, perWorld = 2 }, weekly = { base = 20, perWorld = 10 } },
+			{ id = "SellPizzas", daily = { base = 2, perWorld = 1 }, weekly = { base = 10, perWorld = 0 } },
+			{ id = "OpenEggs", daily = { base = 1, perWorld = 1 } },
+			{ id = "Deliveries", daily = { base = 1, perWorld = 0 } },
+			{ id = "EarnCoins", daily = { incomeMinutes = 10 } },
+			{ id = "PlayMinutes", daily = { base = 5, perWorld = 0 } },
+			{ id = "MergePets", feature = "petMerge", daily = { base = 1, perWorld = 0 } },
+			{ id = "GoldenToppings", feature = "goldenToppings", daily = { base = 2, perWorld = 0 } },
+			{ id = "SpinWheel", feature = "luckyWheel", daily = { base = 2, perWorld = 0 } },
+			{ id = "OpenChest", feature = "hiddenChests", minWorld = 2, daily = { base = 1, perWorld = 0 } },
+			{ id = "UnlockWorld", daily = { base = 1, perWorld = 0 } },
+		},
+	},
+	-- Codes (#99): upper-case id -> rewards and optional German end time (inclusive minute).
+	codes = {
+		HELLO = { rewards = { { kind = "Gems", amount = 50 } } },
+		LUCKY = {
+			rewards = { { kind = "Potion", amount = 2, potionId = "Luck" } },
+			expires = { year = 2026, month = 12, day = 31, hour = 23, minute = 59 },
+		},
 	},
 	-- Potions: bought with gems, drunk from the potion inventory, active for `durationSeconds`.
 	potions = {
@@ -196,6 +308,7 @@ return {
 				{ topping = "Mozzarella", weight = 1 },
 			},
 			eggs = { "TestEgg" },
+			weather = "Rain",
 		},
 		{
 			id = "Farm",
@@ -214,4 +327,9 @@ return {
 			toppingSpawns = {},
 		},
 	},
+	friendsBonus = { perFriend = 0.1, max = 0.3 },
+	-- Weather and day-night (#105).
+	weather = { periodSeconds = 900, durationSeconds = 120, spawnBonus = 0.2 },
+	weathers = { Rain = { displayName = "Regen", displayNameEn = "Rain", particles = { { 1, 2, 3 } } } },
+	dayNight = { cycleSeconds = 1200, nightStarts = 19.5, nightEnds = 5.5, skipWorlds = { Beach = true } },
 }

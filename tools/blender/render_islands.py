@@ -352,6 +352,32 @@ VIEWS = {
     "Bridge_Basalt": ((40, 14, -810), (0, -2, -840), 28, (1600, 900)),
     "Bridge_Candy": ((40, 14, -1050), (0, -2, -1080), 28, (1600, 900)),
     "Bridge_Light": ((40, 14, -1290), (0, -2, -1320), 28, (1600, 900)),
+    # World 8 Atlantis (#82) at z = -1680: overview, temple and the deco from the main path.
+    "World8_Overview": ((150, 150, -1505), (0, -6, -1685), 32, (1600, 900)),
+    "World8_Landmark": ((10, 22, -1710), (-40, 12, -1766), 30, (1600, 900)),
+    "World8_Player": ((0, 14, -1560), (0, 2, -1660), 30, (1600, 900)),
+    # World 9 Jungle Temple (#83) at z = -1920: overview, stepped temple (with the chest
+    # spot behind it) and the deco from the main path.
+    "World9_Overview": ((150, 150, -1745), (0, -6, -1925), 32, (1600, 900)),
+    "World9_Landmark": ((10, 22, -1950), (-40, 12, -2006), 30, (1600, 900)),
+    "World9_Player": ((0, 14, -1800), (0, 2, -1900), 30, (1600, 900)),
+    # World 10 Desert Pyramids (#84) at z = -2160: overview, pyramid and the deco from the path.
+    "World10_Overview": ((150, 150, -1985), (0, -6, -2165), 32, (1600, 900)),
+    "World10_Landmark": ((20, 24, -2180), (-40, 10, -2246), 30, (1600, 900)),
+    "World10_Player": ((0, 14, -2040), (0, 2, -2140), 30, (1600, 900)),
+    # World 11 Haunted Castle (#85) at z = -2400: overview, castle (with the chest spot
+    # behind it) and the deco from the main path.
+    "World11_Overview": ((150, 150, -2225), (0, -6, -2405), 32, (1600, 900)),
+    "World11_Landmark": ((10, 22, -2430), (-40, 12, -2486), 30, (1600, 900)),
+    "World11_Player": ((0, 14, -2280), (0, 2, -2380), 30, (1600, 900)),
+    "World12_Overview": ((150, 150, -2465), (0, -6, -2645), 32, (1600, 900)),
+    "World12_Landmark": ((10, 22, -2670), (-40, 12, -2726), 30, (1600, 900)),
+    "World13_Overview": ((150, 150, -2705), (0, -6, -2885), 32, (1600, 900)),
+    "World13_Landmark": ((10, 22, -2910), (-40, 12, -2966), 30, (1600, 900)),
+    "World14_Overview": ((150, 150, -2945), (0, -6, -3125), 32, (1600, 900)),
+    "World14_Landmark": ((10, 22, -3150), (-40, 12, -3206), 30, (1600, 900)),
+    "World15_Overview": ((150, 150, -3185), (0, -6, -3365), 32, (1600, 900)),
+    "World15_Landmark": ((10, 26, -3390), (-40, 16, -3446), 30, (1600, 900)),
     # The whole chain, spawn island (z = +202) to world 7 (z = -1440).
     "Islands_FullChain": ((980, 640, 420), (0, -20, -600), 27, (1920, 820)),
 }

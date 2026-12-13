@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ModelLibrary = require(ReplicatedStorage.Shared.ModelLibrary)
 local Net = require(ReplicatedStorage.Shared.Net)
+local AnnounceService = require(script.Parent.AnnounceService)
 local PlayerStates = require(script.Parent.PlayerStates)
 local SignText = require(script.Parent.SignText)
 local Texts = require(ReplicatedStorage.Shared.Texts)
@@ -264,18 +265,28 @@ function EggService.start(spots: { EggSpot })
 
 		local result = PlayerStates.rules.openEggs(state, eggId, eggCount, function()
 			return rng:NextNumber()
-		end)
+		end, os.time())
 		if not result.ok then
 			notify:FireClient(player, result.reason)
 			return
 		end
 		lastOpen[player] = now
 		PlayerStates.set(player, result.state)
-		local petIds = {}
-		for _, pet in result.pets do
+		local petIds, hatched = {}, {}
+		for i, pet in result.pets do
 			table.insert(petIds, pet.petId)
+			table.insert(
+				hatched,
+				{ petId = pet.petId, shiny = pet.shiny == true, autoDeleted = result.autoDeleted[i] == true }
+			)
 		end
-		eggOpened:FireClient(player, eggId, table.unpack(petIds))
+		eggOpened:FireClient(player, eggId, hatched)
+		-- Secret pet (#81): announced on all servers.
+		for _, petId in petIds do
+			if GameConfig.pets[petId].rarity == "Secret" then
+				AnnounceService.secretHatched(player, petId)
+			end
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)

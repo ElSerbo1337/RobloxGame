@@ -1,6 +1,6 @@
 --!strict
--- HUD: coins and gems at the top, pizza fill level and auto-collect switch at the bottom,
--- short messages in between. Reads the replicated player attributes (Coins,
+-- HUD: coins and gems at the top centre with the pizza fill level right below (#75),
+-- short messages under them, the auto-collect switch at the bottom. Reads the replicated player attributes (Coins,
 -- PizzaCount, PizzaCapacity, AutoCollect) and Notify events. The switch only
 -- sends a wish to the server; its look follows the replicated attribute.
 
@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Lang = require(script.Parent.Lang)
+local Sounds = require(script.Parent.Sounds)
 local Texts = require(ReplicatedStorage.Shared.Texts)
 local UiKit = require(script.Parent.UiKit)
 
@@ -23,6 +24,11 @@ local GEM = Color3.fromRGB(60, 230, 255)
 local FULL = Color3.fromRGB(230, 70, 50)
 local ON = Color3.fromRGB(110, 200, 90)
 local OFF = Color3.fromRGB(190, 180, 170)
+-- Pizza bar: icon left, track right of it (design px; the track is the bar height - 16).
+local TRACK_LEFT = 52
+local TRACK_HEIGHT = 32
+local FILL = ColorSequence.new(Color3.fromRGB(255, 200, 80), Color3.fromRGB(235, 125, 35))
+local FULL_FILL = ColorSequence.new(Color3.fromRGB(255, 120, 95), Color3.fromRGB(205, 50, 40))
 
 -- Notify kinds with a fixed text (Texts key "notify.<kind>").
 local MESSAGE_KINDS = {
@@ -35,6 +41,8 @@ local MESSAGE_KINDS = {
 	WorldUnlocked = true,
 	InventoryFull = true,
 	NotEnoughGems = true,
+	-- Titles (#103)
+	TitleLocked = true,
 	-- Delivery service
 	PhoneRinging = true,
 	OrderAccepted = true,
@@ -44,6 +52,11 @@ local MESSAGE_KINDS = {
 	NoOrder = true,
 	PhoneCallsOff = true,
 	PhoneCallsOn = true,
+	-- Pet management (#91)
+	PetLocked = true,
+	EmptyTeam = true,
+	InvalidName = true,
+	FilterFailed = true,
 }
 
 local Hud = {}
@@ -139,29 +152,67 @@ function Hud.start(): GuiObject
 	gemsText.Size = UDim2.new(1, -74, 0, 44)
 	gemsText.TextXAlignment = Enum.TextXAlignment.Left
 
-	-- Pizza fill level (bottom center)
+	-- Pizza fill level (top center, right below coins and gems: same layer, #75)
 	local pizza = Instance.new("Frame")
 	pizza.Name = "PizzaFill"
 	UiKit.place(pizza, "pizzaBar")
 	pizza.BackgroundColor3 = CREAM
-	corner(pizza, 32)
+	corner(pizza, 24)
 	stroke(pizza)
-	pizza.Parent = gui
+	pizza.Parent = currency
+
+	-- Pizza icon on the left (like the coin and gem), a sunken track with a glossy fill on
+	-- the right. The fill is hidden at 0 and never narrower than it is tall, so its round
+	-- ends never shrink to a lone dot.
+	local pizzaIcon = UiKit.pizzaIcon(pizza, 40)
+	pizzaIcon.Position = UDim2.fromOffset(6, 4)
+	pizzaIcon.ZIndex = 3
+
+	local track = Instance.new("Frame")
+	track.Name = "Track"
+	track.Position = UDim2.fromOffset(TRACK_LEFT, 8)
+	track.Size = UDim2.new(1, -TRACK_LEFT - 8, 1, -16)
+	track.BackgroundColor3 = Color3.fromRGB(225, 205, 180)
+	corner(track, 16)
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Thickness = 2
+	trackStroke.Color = Color3.fromRGB(170, 130, 95)
+	trackStroke.Parent = track
+	track.Parent = pizza
 
 	local bar = Instance.new("Frame")
 	bar.Name = "Bar"
-	bar.Position = UDim2.fromOffset(8, 8)
-	bar.Size = UDim2.new(0, 0, 1, -16)
-	bar.BackgroundColor3 = Color3.fromRGB(240, 160, 60)
-	corner(bar, 24)
-	bar.Parent = pizza
+	bar.Size = UDim2.fromScale(0, 1)
+	bar.BackgroundColor3 = Color3.new(1, 1, 1)
+	bar.Visible = false
+	corner(bar, 16)
+	local minWidth = Instance.new("UISizeConstraint")
+	minWidth.MinSize = Vector2.new(TRACK_HEIGHT, 0)
+	minWidth.Parent = bar
+	local barGradient = Instance.new("UIGradient")
+	barGradient.Rotation = 90
+	barGradient.Parent = bar
+	bar.Parent = track
 
-	local pizzaText = label(pizza, Lang.t("hud.pizza", { count = 0, capacity = 2 }))
-	pizzaText.Position = UDim2.fromOffset(12, 10)
-	pizzaText.Size = UDim2.new(1, -24, 1, -20)
+	local shine = Instance.new("Frame")
+	shine.Name = "Shine"
+	shine.AnchorPoint = Vector2.new(0.5, 0)
+	shine.Position = UDim2.new(0.5, 0, 0, 4)
+	shine.Size = UDim2.new(1, -14, 0, 6)
+	shine.BackgroundColor3 = Color3.new(1, 1, 1)
+	shine.BackgroundTransparency = 0.55
+	corner(shine, 3)
+	shine.Parent = bar
+
+	local pizzaText = label(track, Lang.t("hud.pizza", { count = 0, capacity = 2 }))
+	pizzaText.Position = UDim2.fromOffset(8, 3)
+	pizzaText.Size = UDim2.new(1, -16, 1, -6)
+	pizzaText.TextColor3 = CREAM
+	pizzaText.TextStrokeColor3 = DARK
+	pizzaText.TextStrokeTransparency = 0
 	pizzaText.ZIndex = 2
 
-	-- Auto-collect switch (bottom center, above the pizza fill). Big for thumbs.
+	-- Auto-collect switch (bottom center). Big for thumbs.
 	local autoButton = Instance.new("TextButton")
 	autoButton.Name = "AutoCollect"
 	UiKit.place(autoButton, "autoCollect")
@@ -181,7 +232,7 @@ function Hud.start(): GuiObject
 	padding.Parent = autoButton
 	autoButton.Parent = gui
 
-	-- Short messages (below the coins)
+	-- Short messages (below the pizza bar)
 	local toast = label(gui, "")
 	toast.Name = "Toast"
 	UiKit.place(toast, "toast")
@@ -239,10 +290,10 @@ function Hud.start(): GuiObject
 		local capacity = (player:GetAttribute("PizzaCapacity") :: number?) or 1
 		local isFull = count >= capacity
 		pizzaText.Text = Lang.t(if isFull then "hud.pizzaFull" else "hud.pizza", { count = count, capacity = capacity })
-		bar.BackgroundColor3 = if isFull then FULL else Color3.fromRGB(240, 160, 60)
-		TweenService:Create(bar, TweenInfo.new(0.2), {
-			Size = UDim2.new(math.clamp(count / capacity, 0, 1), -16 * math.clamp(count / capacity, 0, 1), 1, -16),
-		}):Play()
+		barGradient.Color = if isFull then FULL_FILL else FILL
+		local fraction = math.clamp(count / capacity, 0, 1)
+		bar.Visible = count > 0
+		TweenService:Create(bar, TweenInfo.new(0.2), { Size = UDim2.fromScale(fraction, 1) }):Play()
 	end
 
 	local function updateAutoCollect()
@@ -267,7 +318,9 @@ function Hud.start(): GuiObject
 	updatePizza()
 	updateAutoCollect()
 
-	local function onNotify(kind: string, amount: number?, rewardKind: string?, potionId: string?)
+	-- `amount`: coins/gems; for "GoldenTopping" the topping id. `rewardKind`: for "Sold" the
+	-- number of golden toppings sold (#94), for "Delivered" the reward kind.
+	local function onNotify(kind: string, amount: any, rewardKind: any, potionId: string?)
 		if kind == "Delivered" and amount then
 			local potion = potionId and GameConfig.potions[potionId]
 			if rewardKind == "Gems" then
@@ -278,9 +331,37 @@ function Hud.start(): GuiObject
 				showToast(Lang.t("notify.deliveredCoins", { amount = formatNumber(amount) }), COIN)
 			end
 		elseif kind == "Sold" and amount then
-			showToast(Lang.t("notify.sold", { amount = formatNumber(amount) }), COIN)
+			if type(rewardKind) == "number" and rewardKind > 0 then
+				showToast(Lang.t("notify.soldGolden", { amount = formatNumber(amount), count = rewardKind }), COIN)
+			else
+				showToast(Lang.t("notify.sold", { amount = formatNumber(amount) }), COIN)
+			end
+		elseif kind == "GoldenTopping" and type(amount) == "string" and GameConfig.toppings[amount] then
+			showToast(Lang.t("notify.goldenTopping", { topping = Lang.name(GameConfig.toppings[amount]) }), COIN)
+		elseif kind == "PetLevelUp" and type(amount) == "number" and GameConfig.pets[rewardKind] then
+			-- Pet levels (#90): an equipped pet reached a new level.
+			local key = if amount >= GameConfig.petLevels.maxLevel then "notify.petLevelMax" else "notify.petLevelUp"
+			showToast(Lang.t(key, { pet = Lang.name(GameConfig.pets[rewardKind]), level = amount }), ON)
+			Sounds.play("PetLevelUp")
+		elseif kind == "IndexWorldComplete" and type(amount) == "string" and GameConfig.petIndex then
+			-- Pet index (#95): all pets of a world found -> permanent coin bonus.
+			local text = Lang.t("notify.IndexWorldComplete", {
+				world = Lang.worldName(amount),
+				percent = Lang.percent(GameConfig.petIndex.worldBonus),
+			})
+			showToast(text, COIN)
+			Sounds.play("QuestDone")
+		elseif kind == "BadgeEarned" and type(amount) == "string" then
+			-- Badges (#103): Roblox awarded a badge.
+			showToast(Lang.t("notify.badgeEarned", { badge = Lang.t(`badge.{amount}.name`) }), COIN)
+			Sounds.play("Badge")
 		elseif kind == "Gems" and amount then
 			showToast(Lang.t("notify.gems", { amount = formatNumber(amount) }), GEM)
+		elseif kind == "SecretChest" and amount then
+			-- Hidden chests (#100).
+			showToast(Lang.t("notify.SecretChest", { amount = formatNumber(amount) }), GEM)
+		elseif kind == "SecretChestOpened" then
+			showToast(Lang.t("notify.SecretChestOpened"), FULL)
 		elseif MESSAGE_KINDS[kind] then
 			local color = if kind == "PizzaFull"
 					or kind == "NotEnoughCoins"
@@ -290,6 +371,9 @@ function Hud.start(): GuiObject
 					or kind == "NotEnoughGems"
 					or kind == "WrongToppings"
 					or kind == "OrderExpired"
+					or kind == "PetLocked"
+					or kind == "InvalidName"
+					or kind == "FilterFailed"
 				then FULL
 				elseif kind == "WorldUnlocked" then COIN
 				else nil

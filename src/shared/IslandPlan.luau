@@ -12,7 +12,7 @@
 --   color     { r, g, b } 0-255, material = Enum.Material name
 --   role      what the part is for: Ground, Cliff, Rim, Wall (invisible), Path, Field,
 --             Water, Waterfall, Terrace, Step, Bridge, Rope, Glow, Gate, Barrier, Landmark,
---             Fountain, Board, Deco
+--             Fountain, Board, Deco, UpdateBoard, Countdown (spawn marketplace signs, #106)
 -- Stations are ground points with a yaw: yaw 0 faces -Z (front = (-sin yaw, 0, -cos yaw)).
 -- Local floor-plan coordinates (GameConfig.islands.layout): x = right of the main path,
 -- z = towards the front, where the bridge arrives.
@@ -27,16 +27,26 @@ export type PartSpec = {
 	collide: boolean,
 	transparency: number?,
 	role: string?,
+	-- Scripted world decoration (#82, theme.deco): counted against the theme's part
+	-- budget and left out when the feature switch worldDeco is off.
+	deco: boolean?,
+	-- Optional detail: hidden on graphics "Low" (tag GraphicsDetail, #76). Never collides.
+	detail: boolean?,
+	-- Lights up at night (#104 lanterns): tag "NightLight" + attribute, switched by #105.
+	night: boolean?,
 }
 
 export type ModelSpec = { model: string, width: number, position: { number }, yaw: number, collide: boolean }
 
-export type Station = { position: { number }, yaw: number }
+-- `clear` (spawn island, #106): radius kept free of trees and deco around a spot that a
+-- later ticket builds on (lucky wheel, merchant stand, new leaderboards).
+export type Station = { position: { number }, yaw: number, clear: number? }
 
 export type Island = {
-	-- "spawn" or "world"
+	-- "spawn", "world" or "event" (event island, #77)
 	kind: string,
 	worldIndex: number?,
+	eventIndex: number?,
 	center: { number },
 	-- Rim points { x, z } (world coordinates), counter-clockwise seen from above.
 	outline: { { number } },
@@ -152,6 +162,9 @@ type Props = {
 	collide: boolean?,
 	transparency: number?,
 	role: string?,
+	deco: boolean?,
+	detail: boolean?,
+	night: boolean?,
 }
 
 local function spec(shape: string, size: V, cframe: { number }, props: Props): PartSpec
@@ -162,9 +175,12 @@ local function spec(shape: string, size: V, cframe: { number }, props: Props): P
 		cframe = cframe,
 		color = props.color,
 		material = props.material or "SmoothPlastic",
-		collide = props.collide ~= false,
+		collide = props.collide ~= false and props.detail ~= true,
 		transparency = props.transparency,
 		role = props.role,
+		deco = props.deco,
+		detail = props.detail,
+		night = props.night,
 	}
 end
 
@@ -230,7 +246,9 @@ end
 -- default "Hedge" is built in shell): "Fence" (farm: posts and two rails), "Rocks"
 -- (beach: round boulders), "IceEdge" (icebergs: ice blocks with crystal spikes),
 -- "Basalt" (volcano: basalt columns), "Peppermint" (candy land: icing with standing
--- peppermints and gumdrops) or "Moonbase" (space: low panels with glowing post tips).
+-- peppermints and gumdrops), "Moonbase" (space: low panels with glowing post tips) or
+-- "CoralReef" (Atlantis: pale reef rocks with coral knobs, #82) or "Sandstone" (Desert
+-- Pyramids: low sandstone blocks of uneven height, #84).
 -- `inward` points into the island; everything stays low so the view stays open.
 local function rimPiece(parts: { PartSpec }, style: string, p: V, q: V, inward: V, i: number, theme: any)
 	local dir = sub(q, p)
@@ -265,6 +283,305 @@ local function rimPiece(parts: { PartSpec }, style: string, p: V, q: V, inward: 
 				ball(at, d, {
 					name = "RimRock",
 					color = if (i + k) % 3 == 0 then theme.cliffLight else theme.rim,
+					role = "Rim",
+				})
+			)
+		end
+	elseif style == "CoralReef" then
+		-- Atlantis (#82): low reef of pale rocks with a coral knob in the theme's
+		-- coral colours (theme.corals) on every second rock.
+		local corals = theme.corals or { theme.rim }
+		local stones = math.max(1, math.floor(len / 5 + 0.5))
+		for k = 1, stones do
+			local t = (k - 0.5) / stones
+			local d = 2.4 + noise(i, k) * 1.4
+			local at = add(add(p, scale(dir, t)), add(inset, v(0, d * 0.25, 0)))
+			table.insert(parts, ball(at, d, { name = "ReefRock", color = theme.cliffLight, role = "Rim" }))
+			if (i + k) % 2 == 0 then
+				table.insert(
+					parts,
+					ball(add(at, v(0, d * 0.45, 0)), d * 0.55, {
+						name = "ReefCoral",
+						color = corals[(i + k) % #corals + 1],
+						collide = false,
+						role = "Rim",
+					})
+				)
+			end
+		end
+	elseif style == "MossyStones" then
+		-- Jungle temple (#83): low, squarish weathered stone blocks with a moss cushion
+		-- (theme.moss) on every second one.
+		local stones = math.max(1, math.floor(len / 4.5 + 0.5))
+		local seg = len / stones
+		for k = 1, stones do
+			local t = (k - 0.5) / stones
+			local h = 1.6 + noise(i, k) * 1.2
+			local at = add(add(p, scale(dir, t)), add(inset, v(0, h / 2, 0)))
+			local tilt = (noise(k, i) - 0.5) * 0.3
+			table.insert(
+				parts,
+				spec("Block", v(2.6, h, seg * 0.86), along(at, add(dir, v(0, 0, tilt))), {
+					name = "MossyStone",
+					color = if (i + k) % 3 == 0 then theme.cliffLight else theme.rim,
+					role = "Rim",
+				})
+			)
+			if (i + k) % 2 == 0 then
+				table.insert(
+					parts,
+					spec("Ball", v(2.4, 0.9, seg * 0.6), along(add(at, v(0, h / 2, 0)), dir), {
+						name = "MossCushion",
+						color = theme.moss or theme.grass,
+						collide = false,
+						role = "Rim",
+					})
+				)
+			end
+		end
+	elseif style == "Sandstone" then
+		-- Desert Pyramids (#84): a low wall of sandstone blocks along the edge, of uneven
+		-- height, every third one lighter and every fifth one a little sunk and tilted.
+		local blocks = math.max(1, math.floor(len / 5 + 0.5))
+		local seg = len / blocks
+		for k = 1, blocks do
+			local t = (k - 0.5) / blocks
+			local h = 1.4 + noise(i, k) * 1.4
+			local sunk = (i + k) % 5 == 0
+			local at = add(add(p, scale(dir, t)), add(inset, v(0, h / 2 - (if sunk then 0.5 else 0), 0)))
+			local cf = along(at, if sunk then add(unit(dir), v(0, 0.12, 0)) else dir)
+			table.insert(
+				parts,
+				spec("Block", v(1.8, h, seg * 0.9), cf, {
+					name = "Sandstone",
+					color = if (i + k) % 3 == 0 then theme.cliffLight else theme.rim,
+					role = "Rim",
+				})
+			)
+		end
+	elseif style == "IronFence" then
+		-- Haunted castle (#85): a wrought-iron fence - stone posts (theme.post), every third
+		-- one topped with a little pumpkin (theme.pumpkin), two dark rails and thin spiked
+		-- bars between them (no collision; the rails keep players in).
+		local post = add(p, inset)
+		table.insert(
+			parts,
+			spec("Block", v(1.3, 3.4, 1.3), along(add(post, v(0, 1.7, 0)), dir), {
+				name = "FencePillar",
+				color = theme.post or theme.cliffLight,
+				role = "Rim",
+			})
+		)
+		if i % 3 == 0 then
+			table.insert(
+				parts,
+				spec("Ball", v(1.4, 1.05, 1.4), yawed(add(post, v(0, 3.85, 0)), i), {
+					name = "FencePumpkin",
+					color = theme.pumpkin or { 255, 140, 40 },
+					collide = false,
+					role = "Rim",
+				})
+			)
+		else
+			table.insert(
+				parts,
+				spec("Block", v(1.7, 0.4, 1.7), along(add(post, v(0, 3.6, 0)), dir), {
+					name = "FencePillarCap",
+					color = theme.post or theme.cliffLight,
+					collide = false,
+					role = "Rim",
+				})
+			)
+		end
+		for _, h in { 0.7, 2.6 } do
+			local a, b = add(p, add(inset, v(0, h, 0))), add(q, add(inset, v(0, h, 0)))
+			table.insert(parts, beam(a, b, 0.25, 0.25, { name = "IronRail", color = theme.rim, role = "Rim" }))
+		end
+		local bars = math.clamp(math.floor(len / 2.4), 1, 3)
+		for k = 1, bars do
+			local at = add(add(p, scale(dir, k / (bars + 1))), add(inset, v(0, 1.6, 0)))
+			table.insert(
+				parts,
+				spec("Block", v(0.18, 3.2, 0.18), along(at, dir), {
+					name = "IronBar",
+					color = theme.rim,
+					collide = false,
+					role = "Rim",
+				})
+			)
+		end
+	elseif style == "BoneFence" then
+		-- Dino age (#86): a low wall of dark lava rock along the edge (collides, keeps players
+		-- in) with a curved rib bone (theme.bone) rising from each piece, bending inwards like
+		-- the ribs of a giant fossil, a knob at its foot and on every fourth tip.
+		local bone = theme.bone or { 236, 224, 196 }
+		local center = add(scale(add(p, q), 0.5), add(inset, v(0, 0.8, 0)))
+		table.insert(
+			parts,
+			spec("Block", v(1.8, 1.6 + noise(i, 5) * 0.5, len + 0.3), along(center, dir), {
+				name = "LavaRockWall",
+				color = if i % 3 == 0 then theme.cliffDark else theme.rim,
+				role = "Rim",
+			})
+		)
+		local foot = add(add(p, scale(dir, 0.5)), add(scale(inward, 1.2), v(0, 1.5, 0)))
+		local bend = add(foot, add(v(0, 2.4, 0), scale(inward, -0.5)))
+		local tip = add(bend, add(v(0, 1.1, 0), scale(inward, 1.1)))
+		local boneProps = { name = "RibBone", color = bone, collide = false, role = "Rim" }
+		table.insert(parts, beam(foot, bend, 0.5, 0.5, boneProps))
+		table.insert(parts, beam(bend, tip, 0.42, 0.42, boneProps))
+		table.insert(parts, ball(foot, 0.85, { name = "RibKnob", color = bone, collide = false, role = "Rim" }))
+		if i % 4 == 0 then
+			table.insert(parts, ball(tip, 0.6, { name = "RibKnob", color = bone, collide = false, role = "Rim" }))
+		end
+	elseif style == "CrystalRim" then
+		-- Crystal cave (#87): a low wall of cave rock along the edge (collides, keeps players
+		-- in) with a crystal spike (theme.crystals) leaning outwards from every second piece
+		-- and a small one beside it; every sixth big spike glows (Neon without a light).
+		local tones = theme.crystals or { theme.glow or { 170, 120, 255 } }
+		local center = add(scale(add(p, q), 0.5), add(inset, v(0, 0.9, 0)))
+		table.insert(
+			parts,
+			spec("Block", v(2, 1.8 + noise(i, 5) * 0.6, len + 0.3), along(center, dir), {
+				name = "CaveRockWall",
+				color = if i % 3 == 0 then theme.cliffDark else theme.rim,
+				role = "Rim",
+			})
+		)
+		if i % 2 == 0 then
+			local foot = add(add(p, scale(dir, 0.5)), add(inset, v(0, 1.6, 0)))
+			local tip = add(foot, add(scale(inward, -0.9), v(0, 2.6 + noise(i, 9) * 1.8, 0)))
+			local color = tones[(i // 2) % #tones + 1]
+			table.insert(
+				parts,
+				beam(foot, tip, 0.95, 0.95, {
+					name = "RimCrystal",
+					color = color,
+					material = if i % 6 == 0 then "Neon" else "Glass",
+					transparency = if i % 6 == 0 then 0 else 0.1,
+					collide = false,
+					role = "Rim",
+				})
+			)
+			local small = add(foot, scale(dir, 0.18))
+			table.insert(
+				parts,
+				beam(small, add(small, add(scale(inward, 0.5), v(0, 1.4, 0))), 0.5, 0.5, {
+					name = "RimCrystalSmall",
+					color = tones[(i // 2 + 1) % #tones + 1],
+					material = "Glass",
+					transparency = 0.1,
+					collide = false,
+					role = "Rim",
+				})
+			)
+		end
+	elseif style == "CloudRim" then
+		-- Cloud city (#88): a low white cloud bank along the edge (an invisible-looking
+		-- soft block that collides and keeps players in) with puffy cloud balls on top and
+		-- a small golden post with a sun lamp on every fourth piece.
+		local cloud = theme.rim
+		local center = add(scale(add(p, q), 0.5), add(inset, v(0, 0.9, 0)))
+		table.insert(
+			parts,
+			spec("Block", v(2.2, 1.8, len + 0.3), along(center, dir), {
+				name = "CloudBank",
+				color = cloud,
+				material = "SmoothPlastic",
+				role = "Rim",
+			})
+		)
+		for s = 0, 1 do
+			local at = add(add(p, scale(dir, 0.25 + s * 0.5)), add(inset, v(0, 1.9, 0)))
+			table.insert(
+				parts,
+				ball(at, 2.4 + noise(i, 7 + s) * 1.2, {
+					name = "CloudPuff",
+					color = if s == 0 then cloud else theme.cloudShade or cloud,
+					material = "SmoothPlastic",
+					collide = false,
+					role = "Rim",
+					detail = s == 1,
+				})
+			)
+		end
+		if i % 4 == 0 then
+			local foot = add(p, add(inset, v(0, 1.8, 0)))
+			table.insert(
+				parts,
+				disc(add(foot, v(0, 1.2, 0)), 0.5, 2.4, {
+					name = "GoldPost",
+					color = theme.gold or { 255, 200, 80 },
+					collide = false,
+					role = "Rim",
+				})
+			)
+			table.insert(
+				parts,
+				ball(add(foot, v(0, 2.7, 0)), 0.9, {
+					name = "SunLamp",
+					color = theme.glow or { 255, 220, 120 },
+					material = "Neon",
+					collide = false,
+					role = "Rim",
+				})
+			)
+		end
+	elseif style == "GoldCrust" then
+		-- Pizza paradise (#89): a low wall of golden pizza crust along the edge (collides,
+		-- keeps players in) with a rounded crust roll on top, a salami slice on the inner
+		-- face of every second piece and a gold post with a glowing ball on every fifth.
+		local center = add(scale(add(p, q), 0.5), add(inset, v(0, 0.8, 0)))
+		table.insert(
+			parts,
+			spec("Block", v(2, 1.6, len + 0.3), along(center, dir), {
+				name = "CrustWall",
+				color = if i % 3 == 0 then theme.rimDark or theme.cliffDark else theme.rim,
+				role = "Rim",
+			})
+		)
+		local right = unit(dir)
+		local up = v(0, 1, 0)
+		table.insert(
+			parts,
+			spec("Cylinder", v(len + 0.5, 2.3, 2.3), matrix(add(center, v(0, 0.9, 0)), right, up, cross(right, up)), {
+				name = "CrustRoll",
+				color = theme.rim,
+				collide = false,
+				role = "Rim",
+				detail = true,
+			})
+		)
+		if i % 2 == 0 then
+			local face = add(add(center, scale(inward, 1.05)), v(0, 0.1, 0))
+			table.insert(
+				parts,
+				spec("Cylinder", v(0.25, 1.3, 1.3), matrix(face, inward, up, cross(inward, up)), {
+					name = "CrustSalami",
+					color = theme.salami or { 178, 40, 52 },
+					collide = false,
+					role = "Rim",
+				})
+			)
+		end
+		if i % 5 == 0 then
+			local foot = add(p, add(inset, v(0, 1.6, 0)))
+			table.insert(
+				parts,
+				disc(add(foot, v(0, 1.2, 0)), 0.5, 2.4, {
+					name = "GoldPost",
+					color = theme.gold or { 255, 200, 60 },
+					collide = false,
+					role = "Rim",
+				})
+			)
+			table.insert(
+				parts,
+				ball(add(foot, v(0, 2.7, 0)), 0.9, {
+					name = "GoldLamp",
+					color = theme.glow or { 255, 226, 120 },
+					material = "Neon",
+					collide = false,
 					role = "Rim",
 				})
 			)
@@ -494,13 +811,18 @@ export type Plan = {
 	worldIndexAt: (x: number, z: number) -> number?,
 	spawnIsland: () -> Island,
 	worldIsland: (index: number) -> Island,
+	eventCenter: (slot: number) -> { number },
+	eventIndexAt: (x: number, z: number) -> number?,
+	eventIsland: (slot: number) -> Island,
 	bridges: () -> { Bridge },
 	gate: (index: number) -> Gate,
 	hasFallen: (y: number) -> boolean,
 	isInsideOutline: (outline: { { number } }, x: number, z: number) -> boolean,
 }
 
-function IslandPlan.new(config: any, worlds: { any }): Plan
+-- `eventWorlds` (optional, #77): GameConfig.eventWorlds, built beside the spawn island.
+function IslandPlan.new(config: any, worlds: { any }, eventWorlds: { any }?): Plan
+	local eventWorlds: { any } = eventWorlds or {}
 	local groundY: number = config.groundY
 	local half: number = config.worldHalfSize
 	local spawnRadius: number = config.spawnRadius
@@ -903,6 +1225,12 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 		table.insert(
 			parts,
 			disc(v(at[1], baseY + 6.4, at[3]), 11, 0.8, { name = "PedestalTop", color = stone, role = "Landmark" })
+		)
+		-- Column from the pedestal top (6.8) up under the pizza's centre (13), so the pizza
+		-- rests on it instead of floating (#118, same fix as the world 15 statue).
+		table.insert(
+			parts,
+			disc(v(at[1], baseY + 9.7, at[3]), 3, 5.8, { name = "PizzaColumn", color = stone, role = "Landmark" })
 		)
 		-- Disc tilted 25 degrees around Z (towards +X, the main path from the left terrace).
 		local tilt = math.rad(25) * (if at[1] < 0 then -1 else 1)
@@ -1488,7 +1816,980 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 		end
 	end
 
+	-- World 8 landmark (#82): a sunken temple on the terrace - a round stone floor with a
+	-- ring of columns (two of them broken), an architrave over the front pair and a giant
+	-- glowing pearl in an open clam shell in the middle (the island's only Glow part there).
+	local function sunkenTemple(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local stone = theme.ruin or theme.cliffLight
+		local stoneDark = theme.ruinDark or theme.cliff
+		table.insert(
+			parts,
+			disc(v(at[1], baseY + 0.6, at[3]), 22, 1.2, { name = "TempleFloor", color = stone, role = "Landmark" })
+		)
+		table.insert(
+			parts,
+			disc(v(at[1], baseY + 1.5, at[3]), 15, 0.6, { name = "TempleStep", color = stoneDark, role = "Landmark" })
+		)
+		local floorTop = baseY + 1.2
+		local columns = 8
+		for k = 1, columns do
+			local angle = (k - 0.5) / columns * math.pi * 2
+			local p = v(at[1] + math.cos(angle) * 9, floorTop, at[3] + math.sin(angle) * 9)
+			local broken = k == 3 or k == 6
+			local height = if broken then 4 + noise(k, 3) * 2 else 11
+			table.insert(
+				parts,
+				spec("Block", v(2.4, 0.8, 2.4), yawed(add(p, v(0, 0.4, 0)), angle), {
+					name = "TempleColumnBase",
+					color = stoneDark,
+					role = "Landmark",
+				})
+			)
+			table.insert(
+				parts,
+				disc(add(p, v(0, 0.8 + height / 2, 0)), 1.6, height, {
+					name = "TempleColumn",
+					color = stone,
+					role = "Landmark",
+				})
+			)
+			if not broken then
+				table.insert(
+					parts,
+					spec("Block", v(2.6, 0.8, 2.6), yawed(add(p, v(0, 0.8 + height + 0.4, 0)), angle), {
+						name = "TempleCapital",
+						color = stoneDark,
+						role = "Landmark",
+					})
+				)
+			end
+		end
+		-- Architrave over the two columns facing the path (+X side, k = 1 and 8).
+		local a1, a2 = (0.5 / columns) * math.pi * 2, (7.5 / columns) * math.pi * 2
+		local top = floorTop + 0.8 + 11 + 0.8
+		table.insert(
+			parts,
+			beam(
+				v(at[1] + math.cos(a1) * 9, top + 0.6, at[3] + math.sin(a1) * 9),
+				v(at[1] + math.cos(a2) * 9, top + 0.6, at[3] + math.sin(a2) * 9),
+				2.8,
+				1.2,
+				{ name = "TempleArchitrave", color = stone, role = "Landmark" }
+			)
+		)
+		-- Open clam shell with the pearl.
+		local shell = theme.shell or { 255, 214, 226 }
+		table.insert(
+			parts,
+			spec("Ball", v(7, 1.6, 6), yawed(v(at[1], floorTop + 1.4, at[3]), 0), {
+				name = "TempleClam",
+				color = shell,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(7, 1.4, 6), along(v(at[1] - 1.6, floorTop + 3.6, at[3]), v(0.55, 1, 0)), {
+				name = "TempleClamLid",
+				color = shell,
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			ball(v(at[1] + 0.4, floorTop + 3, at[3]), 2.6, {
+				name = "TemplePearl",
+				color = theme.glow or { 230, 248, 255 },
+				material = "Neon",
+				collide = false,
+				role = "Glow",
+			})
+		)
+	end
+
+	-- World 9 landmark (#83): a stepped jungle temple on the terrace - three stone tiers, a
+	-- stair facing the path (+X), a small shrine with four pillars and a roof on top and a
+	-- glowing jade gem inside (the only Glow part), moss cushions and lianas hanging down
+	-- the tiers. The hidden chest (#100) sits behind it (theme.secretChest).
+	local function steppedTemple(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local stone = theme.ruin or theme.cliffLight
+		local stoneDark = theme.ruinDark or theme.cliff
+		local moss = theme.moss or theme.grass
+		local tierH = 3
+		local sizes = { 18, 14, 10 }
+		for k, size in sizes do
+			table.insert(
+				parts,
+				spec("Block", v(size, tierH, size), yawed(v(at[1], baseY + tierH * (k - 0.5), at[3]), 0), {
+					name = "TempleTier",
+					color = if k % 2 == 1 then stone else stoneDark,
+					role = "Landmark",
+				})
+			)
+		end
+		local top = baseY + tierH * #sizes
+		-- Stair up the +X face: blocks of rising height, each a bit narrower (no z-fighting).
+		local steps = 6
+		for k = 1, steps do
+			local outer = 13 - (k - 1) * 8 / steps
+			local h = tierH * #sizes * k / steps
+			table.insert(
+				parts,
+				spec(
+					"Block",
+					v(outer - 5, h, 5 - k * 0.04),
+					yawed(v(at[1] + (outer + 5) / 2, baseY + h / 2, at[3]), 0),
+					{ name = "TempleStair", color = stoneDark, role = "Landmark" }
+				)
+			)
+		end
+		-- Shrine: four pillars, a roof slab and a small capstone, the jade gem in the middle.
+		for _, c in { { -3, -3 }, { 3, -3 }, { -3, 3 }, { 3, 3 } } do
+			table.insert(
+				parts,
+				spec("Block", v(1.4, 5, 1.4), yawed(v(at[1] + c[1], top + 2.5, at[3] + c[2]), 0), {
+					name = "ShrinePillar",
+					color = stone,
+					role = "Landmark",
+				})
+			)
+		end
+		table.insert(
+			parts,
+			spec("Block", v(9, 1, 9), yawed(v(at[1], top + 5.5, at[3]), 0), {
+				name = "ShrineRoof",
+				color = stoneDark,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Block", v(5, 1.2, 5), yawed(v(at[1], top + 6.6, at[3]), math.pi / 4), {
+				name = "ShrineCap",
+				color = stone,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(2.2, 3, 2.2), yawed(v(at[1], top + 2, at[3]), 0), {
+				name = "JadeGem",
+				color = theme.glow or { 120, 255, 150 },
+				material = "Neon",
+				collide = false,
+				role = "Glow",
+			})
+		)
+		-- Moss on the tier corners and lianas hanging over the tier edges.
+		for k, size in sizes do
+			local y = baseY + tierH * k
+			for c = 0, 3 do
+				local a = c * math.pi / 2 + math.pi / 4
+				local r = size / 2 * 1.3
+				if (k + c) % 2 == 0 then
+					table.insert(
+						parts,
+						spec(
+							"Ball",
+							v(3.2, 1.1, 3.2),
+							yawed(v(at[1] + math.cos(a) * r, y, at[3] + math.sin(a) * r), a),
+							{
+								name = "TempleMoss",
+								color = moss,
+								collide = false,
+								role = "Landmark",
+							}
+						)
+					)
+				end
+			end
+		end
+		for c, z in { -6, -2, 3, 6.5 } do
+			local x = at[1] - 9.15
+			local len = 3 + noise(c, 5) * 4
+			table.insert(
+				parts,
+				beam(v(x, baseY + tierH + 0.2, at[3] + z), v(x - 0.1, baseY + tierH - len, at[3] + z + 0.3), 0.3, 0.3, {
+					name = "TempleLiana",
+					color = moss,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+			local zFront = at[3] + (if c % 2 == 0 then 7.15 else -7.15)
+			table.insert(
+				parts,
+				beam(
+					v(at[1] + z, baseY + tierH * 2 + 0.2, zFront),
+					v(at[1] + z + 0.3, baseY + tierH * 2 - math.min(len, 2.8), zFront),
+					0.3,
+					0.3,
+					{ name = "TempleLiana", color = moss, collide = false, role = "Landmark" }
+				)
+			)
+		end
+	end
+
+	-- World 10 landmark (#84): a big step pyramid on the terrace - five sandstone tiers, a
+	-- dark entrance facing the path (+X), a golden capstone that glows (the only Glow part
+	-- there) and two obelisks with golden tips beside the entrance.
+	local function greatPyramid(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local stone = theme.ruin or theme.cliffLight
+		local stoneDark = theme.ruinDark or theme.cliff
+		local gold = theme.gold or { 255, 200, 70 }
+		local tiers = { 22, 18, 14, 10, 6 }
+		local tierHeight = 3
+		for k, width in tiers do
+			table.insert(
+				parts,
+				spec("Block", v(width, tierHeight, width), yawed(v(at[1], baseY + (k - 0.5) * tierHeight, at[3]), 0), {
+					name = "PyramidTier",
+					color = if k % 2 == 0 then stoneDark else stone,
+					role = "Landmark",
+				})
+			)
+		end
+		local top = baseY + #tiers * tierHeight
+		table.insert(
+			parts,
+			spec("Block", v(3, 3, 3), yawed(v(at[1], top + 1.5, at[3]), math.pi / 4), {
+				name = "PyramidCapstone",
+				color = gold,
+				material = "Neon",
+				collide = false,
+				role = "Glow",
+			})
+		)
+		-- Entrance: a dark doorway on the front of the lowest tier with a lintel above.
+		table.insert(
+			parts,
+			spec("Block", v(0.4, 4.2, 3.2), yawed(v(at[1] + 11.05, baseY + 2.1, at[3]), 0), {
+				name = "PyramidDoor",
+				color = { 70, 50, 34 },
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Block", v(1, 1, 4.6), yawed(v(at[1] + 11.3, baseY + 4.7, at[3]), 0), {
+				name = "PyramidLintel",
+				color = stoneDark,
+				role = "Landmark",
+			})
+		)
+		for _, side in { -1, 1 } do
+			local o = v(at[1] + 13.5, baseY, at[3] + side * 6)
+			table.insert(
+				parts,
+				spec("Block", v(1.6, 9, 1.6), yawed(add(o, v(0, 4.5, 0)), 0), {
+					name = "Obelisk",
+					color = stone,
+					role = "Landmark",
+				})
+			)
+			table.insert(
+				parts,
+				spec("Block", v(1.1, 1.1, 1.1), yawed(add(o, v(0, 9.5, 0)), math.pi / 4), {
+					name = "ObeliskTip",
+					color = gold,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+	end
+
+	-- World 11 landmark (#85): a friendly haunted castle on the terrace - a square keep
+	-- with battlements and a gate facing the path (+X), four round corner towers and a
+	-- middle tower with pointed roofs (stacked discs, theme.roof), small glowing windows
+	-- (Neon without light), one lantern over the gate (the only Glow part) and a little
+	-- ghost floating above the keep. The hidden chest (#100) sits behind it.
+	local function hauntedCastle(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local stone = theme.ruin or theme.cliffLight
+		local stoneDark = theme.ruinDark or theme.cliff
+		local roof = theme.roof or { 86, 52, 120 }
+		local window = { 255, 210, 110 }
+		local keepH = 10
+		local keepW = 12
+		table.insert(
+			parts,
+			spec("Block", v(keepW, keepH, keepW), yawed(v(at[1], baseY + keepH / 2, at[3]), 0), {
+				name = "CastleKeep",
+				color = stone,
+				role = "Landmark",
+			})
+		)
+		-- Battlements: three merlons per side on the keep's top edge.
+		local top = baseY + keepH
+		for side = 0, 3 do
+			local a = side * math.pi / 2
+			local c, sn = math.cos(a), math.sin(a)
+			for m = -1, 1 do
+				local along1 = m * 3.2
+				local x = at[1] + c * (keepW / 2 - 0.7) - sn * along1
+				local z = at[3] + sn * (keepW / 2 - 0.7) + c * along1
+				table.insert(
+					parts,
+					spec("Block", v(1.4, 1.4, 1.8), yawed(v(x, top + 0.7, z), a), {
+						name = "CastleMerlon",
+						color = stoneDark,
+						role = "Landmark",
+					})
+				)
+			end
+		end
+		-- Gate on the +X face: a dark wooden door, the lantern above it.
+		table.insert(
+			parts,
+			spec("Block", v(0.4, 5, 4), yawed(v(at[1] + keepW / 2 + 0.2, baseY + 2.5, at[3]), 0), {
+				name = "CastleGate",
+				color = theme.woodDark or { 58, 46, 52 },
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			ball(v(at[1] + keepW / 2 + 0.9, baseY + 6.2, at[3]), 1.2, {
+				name = "CastleLantern",
+				color = theme.glow or { 255, 176, 70 },
+				material = "Neon",
+				collide = false,
+				role = "Glow",
+			})
+		)
+		for _, dz in { -3.5, 3.5 } do
+			table.insert(
+				parts,
+				spec("Block", v(0.3, 1.6, 1), yawed(v(at[1] + keepW / 2 + 0.15, baseY + 7, at[3] + dz), 0), {
+					name = "CastleWindow",
+					color = window,
+					material = "Neon",
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		-- Pointed roof from three stacked discs and a tip.
+		local function roofOn(x: number, z: number, y: number, d: number)
+			for k, f in { 1.25, 0.85, 0.45 } do
+				table.insert(
+					parts,
+					disc(v(x, y + (k - 0.5) * 1.3, z), d * f, 1.3, {
+						name = "CastleRoof",
+						color = roof,
+						collide = k == 1,
+						role = "Landmark",
+					})
+				)
+			end
+			table.insert(
+				parts,
+				ball(
+					v(x, y + 4.2, z),
+					0.6,
+					{ name = "CastleRoofTip", color = roof, collide = false, role = "Landmark" }
+				)
+			)
+		end
+		for k, c in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
+			local x, z = at[1] + c[1] * 6, at[3] + c[2] * 6
+			local h = if c[1] > 0 then 13 else 15
+			table.insert(
+				parts,
+				disc(v(x, baseY + h / 2, z), 4.4, h, { name = "CastleTower", color = stone, role = "Landmark" })
+			)
+			-- A window looking outwards (diagonal), a little below the roof.
+			local a = math.atan2(c[2], c[1])
+			table.insert(
+				parts,
+				spec(
+					"Block",
+					v(0.3, 1.4, 0.8),
+					yawed(v(x + math.cos(a) * 2.2, baseY + h - 2.4 - (k % 2), z + math.sin(a) * 2.2), -a),
+					{ name = "CastleWindow", color = window, material = "Neon", collide = false, role = "Landmark" }
+				)
+			)
+			roofOn(x, z, baseY + h, 4.4)
+		end
+		-- Middle tower on the keep.
+		table.insert(
+			parts,
+			disc(v(at[1] - 1, top + 3, at[3]), 5, 6, { name = "CastleTower", color = stoneDark, role = "Landmark" })
+		)
+		table.insert(
+			parts,
+			spec("Block", v(0.3, 1.6, 1), yawed(v(at[1] + 1.55, top + 3.4, at[3]), 0), {
+				name = "CastleWindow",
+				color = window,
+				material = "Neon",
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		roofOn(at[1] - 1, at[3], top + 6, 5)
+		-- The castle ghost: a round white body with a wavy tail and two dark eyes, floating
+		-- in front of the middle tower (friendly, no collision).
+		local ghost = theme.ghost or { 236, 240, 255 }
+		local g = v(at[1] + 3.5, top + 7, at[3] - 3)
+		table.insert(
+			parts,
+			spec("Ball", v(2.4, 2.8, 2.4), yawed(g, 0), {
+				name = "CastleGhost",
+				color = ghost,
+				collide = false,
+				transparency = 0.15,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(1.6, 1.8, 1.6), yawed(add(g, v(-0.4, -1.6, 0.3)), 0), {
+				name = "CastleGhostTail",
+				color = ghost,
+				collide = false,
+				transparency = 0.15,
+				role = "Landmark",
+			})
+		)
+		for _, dz in { -0.45, 0.45 } do
+			table.insert(
+				parts,
+				ball(add(g, v(1.1, 0.35, dz)), 0.42, {
+					name = "CastleGhostEye",
+					color = { 40, 30, 60 },
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+	end
+
+	-- World 12 landmark (#86): a big dino fossil on a rock slab on the terrace - a spine
+	-- from the tail tip up to the neck, rib pairs, hind legs (collide) and small arms, a
+	-- skull facing the path (+X) with dark eye sockets, an amber stone lying under the ribs
+	-- (lights up at night, #105) and two smoking volcanoes behind it with glowing craters
+	-- and a lava stream each. The hidden chest (#100) sits on the right terrace.
+	local function dinoSkeleton(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local bone = theme.bone or { 236, 224, 196 }
+		local dark = theme.basaltDark or theme.cliffDark
+		local function p3(dx: number, dy: number, dz: number): V
+			return v(at[1] + dx, baseY + dy, at[3] + dz)
+		end
+		table.insert(
+			parts,
+			disc(p3(0, 0.4, 0), 21, 0.8, { name = "FossilSlab", color = theme.cliffLight, role = "Landmark" })
+		)
+		-- Spine: tail tip -> hips -> shoulders -> neck, thinner towards the tail.
+		local spine =
+			{ { -10, 1.6 }, { -7.5, 3.4 }, { -4.5, 5.4 }, { -2, 6.4 }, { 1, 6.8 }, { 3.5, 6.6 }, { 5.5, 8.2 } }
+		for k = 1, #spine - 1 do
+			local a, b = spine[k], spine[k + 1]
+			local w = 0.5 + k * 0.12
+			table.insert(
+				parts,
+				beam(p3(a[1], a[2], 0), p3(b[1], b[2], 0), w, w, {
+					name = "DinoSpine",
+					color = bone,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+			table.insert(
+				parts,
+				ball(p3(b[1], b[2], 0), w + 0.35, {
+					name = "DinoVertebra",
+					color = bone,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		-- Ribs: four pairs curving down and in under the back.
+		for r = 0, 3 do
+			local x = -1.5 + r * 1.4
+			local span = 2.4 - math.abs(r - 1.5) * 0.4
+			for _, s in { -1, 1 } do
+				local top = p3(x, 6.5, s * 0.3)
+				local out = p3(x + 0.3, 4.6, s * span)
+				local low = p3(x + 0.6, 3, s * (span - 1))
+				local props = { name = "DinoRib", color = bone, collide = false, role = "Landmark" }
+				table.insert(parts, beam(top, out, 0.32, 0.32, props))
+				table.insert(parts, beam(out, low, 0.28, 0.28, props))
+			end
+		end
+		-- Hind legs (thigh, shin, foot; the shins collide) and small arms.
+		for _, s in { -1, 1 } do
+			local hip, knee, ankle = p3(-2.5, 6, s * 1.1), p3(-1, 3.4, s * 1.4), p3(-2.6, 1.1, s * 1.4)
+			table.insert(
+				parts,
+				beam(hip, knee, 0.8, 0.8, { name = "DinoLegBone", color = bone, collide = false, role = "Landmark" })
+			)
+			table.insert(parts, beam(knee, ankle, 0.7, 0.7, { name = "DinoLegBone", color = bone, role = "Landmark" }))
+			table.insert(
+				parts,
+				spec("Block", v(2.2, 0.5, 1), yawed(p3(-2, 1, s * 1.4), 0), {
+					name = "DinoFoot",
+					color = bone,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+			table.insert(
+				parts,
+				beam(p3(3.5, 6, s * 0.7), p3(4.6, 4.8, s * 0.9), 0.3, 0.3, {
+					name = "DinoArm",
+					color = bone,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		-- Skull with jaw and two dark eye sockets, looking towards the path.
+		table.insert(
+			parts,
+			spec("Block", v(4, 2.4, 2.4), yawed(p3(7.4, 9, 0), 0), {
+				name = "DinoSkull",
+				color = bone,
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Block", v(3.6, 0.7, 2), yawed(p3(7.8, 7.4, 0), 0), {
+				name = "DinoJaw",
+				color = bone,
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		for _, s in { -1, 1 } do
+			table.insert(
+				parts,
+				ball(p3(6.6, 9.5, s * 1.15), 0.8, {
+					name = "DinoEyeSocket",
+					color = dark,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		-- Amber stone under the ribs: glass by day, glows at night (#105).
+		table.insert(
+			parts,
+			spec("Ball", v(1.8, 1.5, 1.6), yawed(p3(0.8, 1.6, 0), 0.4), {
+				name = "AmberStone",
+				color = theme.amber or { 255, 170, 50 },
+				material = "Glass",
+				transparency = 0.15,
+				collide = false,
+				role = "Landmark",
+				night = true,
+			})
+		)
+		-- Two volcanoes behind the skull at the back edge (background), standing on the
+		-- ground beside the terrace, each with a glowing crater, a lava stream down the front
+		-- and smoke (VolcanoSmoke, emitter by the island builder).
+		local function g3(dx: number, dy: number, dz: number): V
+			return v(at[1] + dx, at[2] + dy, at[3] + dz)
+		end
+		local tones = theme.basalt or { theme.cliff, theme.cliffDark }
+		for n, vol in { { 19, -3.5, 4.6, 12 }, { 12.5, -1, 3.5, 8 } } do
+			local dx, dz, r, h = vol[1], vol[2], vol[3], vol[4]
+			local layers = 5
+			for k = 1, layers do
+				local radius = r * (1 - (k - 1) / layers * 0.62)
+				table.insert(
+					parts,
+					disc(g3(dx, (k - 0.5) * h / layers, dz), 2 * radius, h / layers, {
+						name = "BackVolcanoRock",
+						color = tones[(k + n) % #tones + 1],
+						role = "Landmark",
+					})
+				)
+			end
+			local craterR = r * 0.38
+			table.insert(
+				parts,
+				disc(g3(dx, h + 0.15, dz), 2 * craterR, 0.3, {
+					name = "BackVolcanoLava",
+					color = theme.glow or { 255, 120, 40 },
+					material = "Neon",
+					collide = false,
+					role = "Landmark",
+					night = true,
+				})
+			)
+			table.insert(
+				parts,
+				beam(g3(dx + craterR * 0.7, h + 0.1, dz + 0.3), g3(dx + r + 0.4, 0.3, dz + 0.8), 0.9, 0.25, {
+					name = "BackVolcanoLavaStream",
+					color = theme.glow or { 255, 120, 40 },
+					material = "Neon",
+					collide = false,
+					role = "Landmark",
+				})
+			)
+			table.insert(
+				parts,
+				spec("Block", v(1.6, 0.4, 1.6), yawed(g3(dx, h + 1.6, dz), 0), {
+					name = "VolcanoSmoke",
+					color = { 90, 86, 86 },
+					collide = false,
+					transparency = 1,
+					role = "Smoke",
+				})
+			)
+		end
+	end
+
+	-- World 13 landmark (#87): a crystal grotto on the terrace - a rock arch (two pillars
+	-- of stacked cave rock, collide, and a lintel) with stalactites hanging from it over a
+	-- glowing underground lake, a big crystal cluster rising from the lake's back shore
+	-- with a heart crystal (lights up at night, #105) and boulders around it.
+	local function crystalGrotto(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local tones = theme.crystals or { theme.glow or { 170, 120, 255 } }
+		local function p3(dx: number, dy: number, dz: number): V
+			return v(at[1] + dx, baseY + dy, at[3] + dz)
+		end
+		table.insert(
+			parts,
+			disc(p3(0, 0.3, 0), 22, 0.6, { name = "GrottoFloor", color = theme.cliffDark, role = "Landmark" })
+		)
+		-- Underground lake in front of the cluster: glowing water with a stone shore.
+		table.insert(
+			parts,
+			disc(p3(2.5, 0.45, 0), 13, 0.5, { name = "GrottoShore", color = theme.cliff, role = "Landmark" })
+		)
+		table.insert(
+			parts,
+			disc(p3(2.5, 0.72, 0), 11, 0.2, {
+				name = "GrottoLake",
+				color = theme.water or { 70, 190, 240 },
+				material = "Glass",
+				transparency = 0.25,
+				collide = false,
+				role = "Landmark",
+				night = true,
+			})
+		)
+		-- Arch: two pillars of stacked rocks at the sides and a lintel over the lake.
+		for _, s in { -1, 1 } do
+			for k = 1, 5 do
+				local d = 4.2 - k * 0.35
+				table.insert(
+					parts,
+					disc(p3(2 + (k % 2) * 0.4, (k - 0.5) * 2.4, s * 7.2), d, 2.6, {
+						name = "GrottoPillar",
+						color = if k % 2 == 0 then theme.cliff else theme.cliffLight,
+						role = "Landmark",
+					})
+				)
+			end
+		end
+		table.insert(
+			parts,
+			beam(p3(2, 12.4, -7.6), p3(2.4, 13, 7.6), 3.4, 2.4, {
+				name = "GrottoLintel",
+				color = theme.cliff,
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		-- Stalactites hanging from the lintel (pointing down, slightly tilted).
+		for k = -2, 2 do
+			local top = p3(2.2, 11.4, k * 2.6)
+			local len = 2.2 + (2 - math.abs(k)) * 0.9
+			table.insert(
+				parts,
+				beam(top, add(top, v(0.3, -len, 0.2)), 0.9, 0.9, {
+					name = "Stalactite",
+					color = theme.cliffLight,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		-- Crystal cluster on the back shore: a ring of leaning crystals around the heart.
+		for k = 1, 7 do
+			local angle = k * 2 * math.pi / 7
+			local base = p3(-3 + math.cos(angle) * 1.6, 0.8, math.sin(angle) * 1.6)
+			local h = 4 + noise(k, 13) * 3.5
+			local tip = add(base, v(math.cos(angle) * h * 0.35, h, math.sin(angle) * h * 0.35))
+			table.insert(
+				parts,
+				beam(base, tip, 1.3, 1.3, {
+					name = "GrottoCrystal",
+					color = tones[k % #tones + 1],
+					material = if k % 3 == 0 then "Neon" else "Glass",
+					transparency = if k % 3 == 0 then 0 else 0.1,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		table.insert(
+			parts,
+			beam(p3(-3, 0.8, 0), p3(-3.3, 10.5, 0.2), 2.4, 2.4, {
+				name = "HeartCrystal",
+				color = theme.amethyst or { 170, 110, 255 },
+				material = "Glass",
+				transparency = 0.05,
+				collide = false,
+				role = "Landmark",
+				night = true,
+			})
+		)
+		-- Boulders around the grotto.
+		for k, b in { { -8, -5, 3 }, { -8.5, 4, 2.4 }, { 7.5, -4.5, 1.8 }, { -6, 7.5, 2 } } do
+			table.insert(
+				parts,
+				ball(p3(b[1], b[3] * 0.35, b[2]), b[3], {
+					name = "GrottoBoulder",
+					color = if k % 2 == 0 then theme.cliff else theme.cliffLight,
+					role = "Landmark",
+				})
+			)
+		end
+	end
+
+	-- World 14 landmark (#88): a rainbow arch on the terrace - six coloured bands
+	-- (theme.rainbow) bent over a cloud bank, each foot in a pile of cloud balls, a golden
+	-- sun disc glowing under the top of the arch and a small floating cloud above it.
+	local function rainbowArch(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local bands = theme.rainbow
+			or {
+				{ 255, 90, 90 },
+				{ 255, 160, 70 },
+				{ 255, 220, 80 },
+				{ 110, 220, 110 },
+				{ 90, 160, 255 },
+				{ 170, 110, 255 },
+			}
+		local cloud = theme.rim or { 250, 250, 255 }
+		local function p3(dx: number, dy: number, dz: number): V
+			return v(at[1] + dx, baseY + dy, at[3] + dz)
+		end
+		table.insert(parts, disc(p3(0, 0.3, 0), 22, 0.6, { name = "CloudFloor", color = cloud, role = "Landmark" }))
+		-- Arch across x (facing the field): radius 9 (outer band) down to 6.5; 8 straight pieces per band.
+		local segments = 8
+		for b, color in bands do
+			local r = 9.4 - (b - 1) * 0.55
+			for s = 1, segments do
+				local a0 = math.pi * (s - 1) / segments
+				local a1 = math.pi * s / segments
+				local p0 = p3(math.cos(a0) * r, 1 + math.sin(a0) * r, 0)
+				local p1 = p3(math.cos(a1) * r, 1 + math.sin(a1) * r, 0)
+				-- Tiny z offset: a vertical beam has no defined orientation.
+				table.insert(
+					parts,
+					beam(add(p0, v(0, 0, 0.01)), add(p1, v(0, 0, -0.01)), 0.6, 1.2, {
+						name = "RainbowBand",
+						color = color,
+						material = "Neon",
+						collide = false,
+						role = "Landmark",
+					})
+				)
+			end
+		end
+		-- Cloud piles at both feet (the lower ball collides).
+		for _, side in { -1, 1 } do
+			for k, c in { { 0, 1.6, 4.2 }, { 1.6, 2.6, 3 }, { -1.5, 2.4, 2.6 }, { 0.4, 3.8, 2.4 } } do
+				table.insert(
+					parts,
+					ball(p3(side * (8 + (k % 2) * 0.6), c[2], c[1]), c[3], {
+						name = "ArchCloud",
+						color = if k % 2 == 0 then theme.cloudShade or cloud else cloud,
+						material = "SmoothPlastic",
+						collide = k == 1,
+						role = "Landmark",
+					})
+				)
+			end
+		end
+		-- Golden sun under the top of the arch: a glowing disc with a ring of rays.
+		local sun = p3(0, 6.5, -0.5)
+		table.insert(
+			parts,
+			spec("Cylinder", v(0.6, 3.6, 3.6), yawed(sun, math.pi / 2), {
+				name = "SkySun",
+				color = theme.glow or { 255, 220, 120 },
+				material = "Neon",
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		for k = 1, 8 do
+			local angle = k * math.pi / 4
+			local from = add(sun, v(math.cos(angle) * 2.2, math.sin(angle) * 2.2, 0))
+			local to = add(sun, v(math.cos(angle) * 3.4, math.sin(angle) * 3.4, 0.01))
+			table.insert(
+				parts,
+				beam(from, to, 0.4, 0.4, {
+					name = "SunRay",
+					color = theme.gold or { 255, 200, 80 },
+					material = "Neon",
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		-- A small cloud drifting above the arch.
+		for k, c in { { 0, 0, 2.6 }, { 0.3, 1.6, 2 }, { -0.2, -1.7, 1.8 } } do
+			table.insert(
+				parts,
+				ball(p3(c[2], 12.5 + k * 0.2, c[1]), c[3], {
+					name = "ArchCloudTop",
+					color = cloud,
+					material = "SmoothPlastic",
+					collide = false,
+					role = "Landmark",
+					detail = k > 1,
+				})
+			)
+		end
+	end
+
+	-- World 15 landmark (#89): a giant golden pizza statue on a marble pedestal - a gold
+	-- column carries a tilted golden pizza (crust, cheese, salami slices, diamond cheese
+	-- gems, rainbow basil leaves) facing the middle of the island, with a glowing gold ball
+	-- above it; a golden dome oven with a glowing mouth stands beside the pedestal.
+	local function goldenPizzaStatue(parts: { PartSpec }, at: V, baseY: number, theme: any)
+		local gold = theme.gold or { 255, 196, 56 }
+		local stone = theme.stone or { 246, 240, 228 }
+		local towards = if at[1] < 0 then 1 else -1
+		local function p3(dx: number, dy: number, dz: number): V
+			return v(at[1] + dx, baseY + dy, at[3] + dz)
+		end
+		table.insert(parts, disc(p3(0, 1.5, 0), 15, 3, { name = "StatuePedestal", color = stone, role = "Landmark" }))
+		table.insert(parts, disc(p3(0, 3.5, 0), 11.5, 1, { name = "StatueStep", color = gold, role = "Landmark" }))
+		-- The column reaches up to the pizza's hub (21) so the pizza sits on it instead of
+		-- floating above (#118); a wider cap under the hub carries the tilted pizza.
+		table.insert(parts, disc(p3(0, 12.2, 0), 3.2, 16.4, { name = "StatueColumn", color = gold, role = "Landmark" }))
+		table.insert(parts, disc(p3(0, 20, 0), 5.5, 1.2, { name = "StatueCap", color = gold, role = "Landmark" }))
+		-- The pizza, tilted 35 degrees around Z towards the middle of the island.
+		local tilt = math.rad(35) * -towards
+		local c, s = math.cos(tilt), math.sin(tilt)
+		local axis = { -s, c, 0 }
+		local across = { -c, -s, 0 }
+		local hub = p3(0, 21, 0)
+		local function layer(offset: number, diameter: number, thickness: number, color: { number }, name: string)
+			table.insert(
+				parts,
+				spec(
+					"Cylinder",
+					v(thickness, diameter, diameter),
+					matrix(add(hub, scale(axis, offset)), axis, across, { 0, 0, 1 }),
+					{ name = name, color = color, role = "Landmark" }
+				)
+			)
+		end
+		layer(0, 22, 1.6, { 230, 160, 40 }, "StatueCrust")
+		layer(0.6, 19.5, 0.8, gold, "StatuePizza")
+		local function onTop(angle: number, r: number, lift: number): V
+			local inPlane = add(scale(across, math.cos(angle) * r), scale({ 0, 0, 1 }, math.sin(angle) * r))
+			return add(add(hub, scale(axis, lift)), inPlane)
+		end
+		for k = 1, 7 do
+			local a = k / 7 * math.pi * 2
+			table.insert(
+				parts,
+				spec(
+					"Cylinder",
+					v(0.4, 3.2, 3.2),
+					matrix(onTop(a, if k % 2 == 0 then 6.2 else 3.4, 1.15), axis, across, { 0, 0, 1 }),
+					{ name = "StatueSalami", color = theme.salami or { 178, 40, 52 }, role = "Landmark" }
+				)
+			)
+		end
+		for k = 1, 5 do
+			table.insert(
+				parts,
+				ball(onTop(k / 5 * math.pi * 2 + 0.6, 7.6, 1.2), 1.6, {
+					name = "StatueDiamond",
+					color = theme.diamond or { 200, 240, 255 },
+					material = "Glass",
+					transparency = 0.15,
+					collide = false,
+					role = "Landmark",
+				})
+			)
+		end
+		local bands = theme.rainbow or { { 110, 220, 110 } }
+		for k = 1, 6 do
+			table.insert(
+				parts,
+				spec(
+					"Ball",
+					v(0.5, 1.4, 2.6),
+					matrix(onTop(k / 6 * math.pi * 2 + 0.3, 1.8 + (k % 2) * 3.4, 1.3), axis, across, { 0, 0, 1 }),
+					{
+						name = "StatueBasil",
+						color = bands[(k - 1) % #bands + 1],
+						material = "Neon",
+						collide = false,
+						role = "Landmark",
+					}
+				)
+			)
+		end
+		table.insert(
+			parts,
+			ball(add(hub, v(0, 11.5, 0)), 3, {
+				name = "StatueGlow",
+				color = theme.glow or { 255, 226, 120 },
+				material = "Neon",
+				collide = false,
+				role = "Glow",
+			})
+		)
+		-- Golden oven beside the pedestal, its mouth facing the middle of the island.
+		local oven = p3(towards * 2, 0, 10)
+		table.insert(
+			parts,
+			disc(add(oven, v(0, 0.5, 0)), 8, 1, { name = "GoldOvenBase", color = stone, role = "Landmark" })
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(7, 6, 7), yawed(add(oven, v(0, 2.6, 0)), 0), {
+				name = "GoldOvenDome",
+				color = gold,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			spec("Block", v(0.6, 2, 2.6), yawed(add(oven, v(towards * 3.3, 2, 0)), 0), {
+				name = "GoldOvenMouth",
+				color = { 255, 140, 40 },
+				material = "Neon",
+				collide = false,
+				role = "Landmark",
+			})
+		)
+		table.insert(
+			parts,
+			disc(add(oven, v(-towards * 1.2, 6.2, 0)), 1.2, 2.6, {
+				name = "GoldOvenChimney",
+				color = gold,
+				collide = false,
+				role = "Landmark",
+				detail = true,
+			})
+		)
+	end
+
 	local LANDMARKS = {
+		RainbowArch = rainbowArch,
+		GoldenPizzaStatue = goldenPizzaStatue,
+		CrystalGrotto = crystalGrotto,
+		DinoSkeleton = dinoSkeleton,
+		HauntedCastle = hauntedCastle,
+		SteppedTemple = steppedTemple,
 		GiantPizza = giantPizza,
 		Windmill = windmill,
 		Lighthouse = lighthouse,
@@ -1496,6 +2797,8 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 		Volcano = volcano,
 		Cake = cake,
 		Rocket = rocket,
+		SunkenTemple = sunkenTemple,
+		GreatPyramid = greatPyramid,
 	}
 
 	local function localToWorld(center: V, p: { number }): V
@@ -1517,6 +2820,155 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 			stations = {},
 			openings = {},
 		}
+	end
+
+	-- ---------------------------------------------------------------- spawn marketplace
+
+	-- Point `x` studs to the right and `z` studs to the back of a station (yaw 0 = -Z).
+	local function offset(p: V, yaw: number, x: number, y: number, z: number): V
+		local c, s = math.cos(yaw), math.sin(yaw)
+		return v(p[1] + c * x + s * z, p[2] + y, p[3] - s * x + c * z)
+	end
+
+	-- Sign on two posts (#106): a cream panel `PanelName` (the server puts the text on its
+	-- front, local -Z) and a coloured title strip `TitleName` on top. All parts carry
+	-- `role`, so the server can hide the whole sign (feature off, countdown over).
+	local function signStand(
+		island: Island,
+		station: Station,
+		prefix: string,
+		role: string,
+		size: { number },
+		stripColor: { number },
+		theme: any
+	)
+		local p, yaw = station.position, station.yaw
+		local width, height = size[1], size[2]
+		local bottom = 2.4
+		for _, side in { -1, 1 } do
+			table.insert(
+				island.parts,
+				disc(
+					offset(p, yaw, side * (width / 2 + 0.2), (bottom + height + 1.2) / 2, 0.2),
+					0.9,
+					bottom + height + 1.2,
+					{
+						name = `{prefix}Post`,
+						color = theme.wood,
+						role = role,
+					}
+				)
+			)
+		end
+		table.insert(
+			island.parts,
+			spec("Block", v(width, height, 0.6), yawed(offset(p, yaw, 0, bottom + height / 2, 0), yaw), {
+				name = `{prefix}Panel`,
+				color = { 255, 248, 230 },
+				role = role,
+			})
+		)
+		table.insert(
+			island.parts,
+			spec("Block", v(width + 1, 1.6, 0.9), yawed(offset(p, yaw, 0, bottom + height + 0.8, 0), yaw), {
+				name = `{prefix}Title`,
+				color = stripColor,
+				role = role,
+			})
+		)
+	end
+
+	-- Wooden bench facing the station's front (seat, backrest, two legs).
+	local function bench(island: Island, p: V, yaw: number, theme: any)
+		local wood = theme.wood
+		table.insert(
+			island.parts,
+			spec("Block", v(5, 0.4, 1.6), yawed(offset(p, yaw, 0, 1.4, 0), yaw), {
+				name = "BenchSeat",
+				color = wood,
+				role = "Deco",
+			})
+		)
+		table.insert(
+			island.parts,
+			spec("Block", v(5, 1.4, 0.3), yawed(offset(p, yaw, 0, 2.3, 0.75), yaw), {
+				name = "BenchBack",
+				color = wood,
+				role = "Deco",
+			})
+		)
+		for _, side in { -1, 1 } do
+			table.insert(
+				island.parts,
+				spec("Block", v(0.4, 1.2, 1.4), yawed(offset(p, yaw, side * 2.1, 0.6, 0), yaw), {
+					name = "BenchLeg",
+					color = theme.cliffDark,
+					role = "Deco",
+				})
+			)
+		end
+	end
+
+	-- Lantern: thin post, glowing lamp (role Glow: the server adds a small light), cap.
+	local function lantern(island: Island, p: V, theme: any)
+		table.insert(
+			island.parts,
+			disc(v(p[1], groundY + 3, p[3]), 0.6, 6, { name = "LanternPost", color = { 70, 60, 55 }, role = "Deco" })
+		)
+		table.insert(
+			island.parts,
+			ball(v(p[1], groundY + 6.6, p[3]), 1.4, {
+				name = "LanternLamp",
+				color = { 255, 214, 140 },
+				material = "Neon",
+				collide = false,
+				role = "Glow",
+			})
+		)
+		table.insert(
+			island.parts,
+			disc(v(p[1], groundY + 7.45, p[3]), 1.6, 0.3, {
+				name = "LanternCap",
+				color = { 70, 60, 55 },
+				collide = false,
+				role = "Deco",
+			})
+		)
+	end
+
+	-- Marketplace on the spawn island (#106): update board, countdown sign, benches around
+	-- the fountain, lanterns, paths to the reserved wheel and merchant spots.
+	local function marketplace(island: Island, layout: any, theme: any)
+		local stations = island.stations
+		local c = island.center
+		signStand(island, stations.UpdateBoard, "UpdateBoard", "UpdateBoard", { 9, 7 }, { 240, 130, 60 }, theme)
+		signStand(island, stations.Countdown, "Countdown", "Countdown", { 9, 3.5 }, { 60, 150, 70 }, theme)
+
+		local f = stations.Fountain.position
+		for _, degrees in layout.benchAngles do
+			local a = math.rad(degrees)
+			local p = v(f[1] + math.cos(a) * layout.benchRadius, groundY, f[3] + math.sin(a) * layout.benchRadius)
+			bench(island, p, facing(f[1] - p[1], f[3] - p[3]), theme)
+		end
+		for _, spot in layout.lanterns do
+			lantern(island, localToWorld(c, spot), theme)
+		end
+
+		-- Short paths from the main path to the wheel and the merchant spot.
+		for i, name in { "Wheel", "Merchant" } do
+			local station = stations[name]
+			local p = station.position
+			local side = if p[1] > c[1] then 1 else -1
+			local stop = (station.clear or 9) - 2
+			plates(
+				island.parts,
+				v(c[1] + side * pathWidth / 2, groundY, p[3]),
+				v(p[1] - side * stop, groundY, p[3]),
+				5.5,
+				theme,
+				60 + i * 10
+			)
+		end
 	end
 
 	-- ---------------------------------------------------------------- spawn island
@@ -1544,6 +2996,17 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 		stations.Fountain = { position = localToWorld(c, layout.fountain), yaw = 0 }
 		local portal = localToWorld(c, layout.portal)
 		stations.Portal = { position = portal, yaw = facing(c[1] - portal[1], c[3] - portal[3]) }
+		-- Update board and Christmas countdown face the spawn (#106); reserved spots face
+		-- the middle of the island.
+		local spawnAt = stations.Spawn.position
+		for name, spot in { UpdateBoard = layout.updateBoard, Countdown = layout.countdown } do
+			local p = localToWorld(c, spot)
+			stations[name] = { position = p, yaw = facing(spawnAt[1] - p[1], spawnAt[3] - p[3]) }
+		end
+		for name, spot in layout.reserved do
+			local p = localToWorld(c, spot)
+			stations[name] = { position = p, yaw = facing(c[1] - p[1], c[3] - p[3]), clear = spot[3] }
+		end
 		for i, spot in layout.boards do
 			local p = localToWorld(c, spot)
 			local yaw = facing(c[1] - p[1], c[3] - p[3])
@@ -1721,7 +3184,7 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 			end
 			for _, station in stations do
 				local p = station.position
-				if math.sqrt((x - p[1]) ^ 2 + (z - p[3]) ^ 2) < r + 9 then
+				if math.sqrt((x - p[1]) ^ 2 + (z - p[3]) ^ 2) < r + (station.clear or 9) then
 					return true
 				end
 			end
@@ -1734,8 +3197,9 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 			end
 			return false
 		end
+		marketplace(island, layout, theme)
 		scatterTrees(island, keepOut, 3, theme)
-		for i, spot in { { -20, -30 }, { 22, -32 }, { -46, 6 }, { 48, 30 }, { -18, 34 }, { 18, 36 } } do
+		for i, spot in layout.flowerBeds do
 			flowers(island, localToWorld(c, spot), 8, 6, theme, i * 11)
 		end
 		return island
@@ -1743,10 +3207,1711 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 
 	-- ---------------------------------------------------------------- world islands
 
-	local function worldIsland(index: number, world: any): Island
-		local center = plan.worldCenter(index)
+	-- A world-style island at `center`. `index` seeds the irregular shapes (world index,
+	-- or 100 + slot for event islands); openBack/openFront = bridge openings on the rim.
+	-- ---------------------------------------------------------------- scripted deco (#82)
+	-- Theme-driven decoration of the new worlds, built from a few reusable kits instead of
+	-- imported models (works without any import). theme.deco = { budget, kits = { { kit,
+	-- count, colors?, size = { min, max } } } }; kits: "Coral" (branchy or fan coral),
+	-- "Column" (standing, broken or fallen ruin column), "Kelp" (swaying strands),
+	-- "Bubbles" (invisible emitter part, IslandRole "Bubbles"), "Lamp" (glowing orb on a
+	-- stone, role Glow = small light; keep few). Spots are taken like trees (clear of the
+	-- field, path, stations, pond and terraces), every part is marked `deco` and counted
+	-- against `budget`; optional bits are `detail` (hidden on graphics "Low").
+	local DECO_KITS: { [string]: (at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any) -> { PartSpec } } =
+		{}
+
+	function DECO_KITS.Coral(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local color = colors[(k - 1) % #colors + 1]
+		local tip = colors[k % #colors + 1]
+		table.insert(
+			parts,
+			disc(add(at, v(0, size * 0.1, 0)), size * 0.55, size * 0.2, {
+				name = "CoralRock",
+				color = theme.cliffLight,
+				collide = false,
+				role = "Coral",
+				deco = true,
+			})
+		)
+		if k % 3 == 0 then
+			-- Fan coral: a thin upright fan with a lighter rim on top.
+			table.insert(
+				parts,
+				spec("Ball", v(size, size * 0.9, size * 0.14), yawed(add(at, v(0, size * 0.55, 0)), yaw), {
+					name = "CoralFan",
+					color = color,
+					collide = false,
+					role = "Coral",
+					deco = true,
+				})
+			)
+			return parts
+		end
+		local branches = 2 + k % 2
+		for b = 1, branches do
+			local angle = yaw + (b - 1) / branches * math.pi * 2
+			local lean = 0.25 + noise(k, b) * 0.2
+			local from = add(at, v(0, size * 0.15, 0))
+			local to = add(
+				at,
+				v(math.cos(angle) * size * lean, size * (0.7 + noise(b, k) * 0.35), math.sin(angle) * size * lean)
+			)
+			table.insert(
+				parts,
+				beam(from, to, size * 0.16, size * 0.16, {
+					name = "CoralBranch",
+					color = color,
+					collide = false,
+					role = "Coral",
+					deco = true,
+				})
+			)
+			table.insert(
+				parts,
+				ball(to, size * 0.26, {
+					name = "CoralTip",
+					color = tip,
+					material = if b == 1 and k % 4 == 1 then "Neon" else "SmoothPlastic",
+					role = "Coral",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Column(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local stone = colors[1] or theme.cliffLight
+		local dark = colors[2] or theme.cliff
+		local d = size * 0.22
+		table.insert(
+			parts,
+			spec("Block", v(d * 1.5, size * 0.08, d * 1.5), yawed(add(at, v(0, size * 0.04, 0)), yaw), {
+				name = "RuinBase",
+				color = dark,
+				role = "Ruin",
+				deco = true,
+			})
+		)
+		local variant = k % 3
+		if variant == 2 then
+			-- Fallen: the shaft lies beside its base, a little sunk into the sand.
+			local c, sn = math.cos(yaw), math.sin(yaw)
+			table.insert(
+				parts,
+				spec(
+					"Cylinder",
+					v(size * 0.8, d, d),
+					yawed(add(at, v(c * size * 0.5, d * 0.4, -sn * size * 0.5)), yaw),
+					{ name = "RuinFallen", color = stone, role = "Ruin", deco = true }
+				)
+			)
+			return parts
+		end
+		local height = if variant == 0 then size else size * (0.45 + noise(k, 9) * 0.2)
+		table.insert(
+			parts,
+			disc(add(at, v(0, size * 0.08 + height / 2, 0)), d, height, {
+				name = "RuinColumn",
+				color = stone,
+				role = "Ruin",
+				deco = true,
+			})
+		)
+		if variant == 0 then
+			table.insert(
+				parts,
+				spec(
+					"Block",
+					v(d * 1.6, size * 0.08, d * 1.6),
+					yawed(add(at, v(0, size * 0.12 + height, 0)), yaw),
+					{ name = "RuinCapital", color = dark, role = "Ruin", deco = true, detail = true }
+				)
+			)
+		else
+			-- Broken: a chunk of the shaft lies next to it.
+			table.insert(
+				parts,
+				spec(
+					"Block",
+					v(d * 0.9, d * 0.7, d * 1.1),
+					yawed(add(at, v(math.sin(yaw) * d * 1.6, d * 0.35, math.cos(yaw) * d * 1.6)), yaw + 0.6),
+					{ name = "RuinChunk", color = stone, role = "Ruin", deco = true, detail = true }
+				)
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Kelp(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local strands = 2 + k % 2
+		for b = 1, strands do
+			local color = colors[(k + b) % #colors + 1]
+			local angle = yaw + b * 2.1
+			local base = add(at, v(math.cos(angle) * size * 0.15, 0, math.sin(angle) * size * 0.15))
+			local lean = (noise(k, b) - 0.5) * size * 0.35
+			local top = add(base, v(math.cos(angle) * lean, size * (0.75 + noise(b, k) * 0.4), math.sin(angle) * lean))
+			table.insert(
+				parts,
+				beam(base, top, size * 0.12, size * 0.04, {
+					name = "Kelp",
+					color = color,
+					role = "Kelp",
+					deco = true,
+					detail = b > 1,
+					collide = false,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Bubbles(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return {
+			spec("Block", v(size, 0.4, size), yawed(add(at, v(0, 0.4, 0)), yaw), {
+				name = "BubbleVent",
+				color = colors[1] or { 210, 240, 255 },
+				transparency = 1,
+				collide = false,
+				role = "Bubbles",
+				deco = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.Lamp(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return {
+			disc(add(at, v(0, size * 0.3, 0)), size * 0.7, size * 0.6, {
+				name = "LampStone",
+				color = theme.ruinDark or theme.cliff,
+				role = "Lamp",
+				deco = true,
+			}),
+			ball(add(at, v(0, size * 0.6 + size * 0.3, 0)), size * 0.6, {
+				name = "LampOrb",
+				color = colors[1] or theme.glow,
+				material = "Neon",
+				role = "Glow",
+				deco = true,
+				detail = true,
+			}),
+		}
+	end
+
+	-- Jungle kits (#83). JungleTree: a tall trunk (collides) with a root flare, two or three
+	-- leaf crowns and lianas hanging from the crown edge (optional, detail).
+	function DECO_KITS.JungleTree(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local trunkD = size * 0.09
+		local height = size * 0.75
+		table.insert(
+			parts,
+			disc(add(at, v(0, height / 2, 0)), trunkD, height, {
+				name = "JungleTrunk",
+				color = theme.wood,
+				role = "Tree",
+				deco = true,
+			})
+		)
+		table.insert(
+			parts,
+			disc(add(at, v(0, size * 0.04, 0)), trunkD * 2, size * 0.08, {
+				name = "JungleRoots",
+				color = theme.woodDark,
+				collide = false,
+				role = "Tree",
+				deco = true,
+			})
+		)
+		local crowns = 2 + k % 2
+		local tips = {}
+		for b = 1, crowns do
+			local angle = yaw + b * 2.2
+			local off = if b == 1 then 0 else size * 0.16
+			local c = add(at, v(math.cos(angle) * off, height + size * (0.02 - b * 0.03), math.sin(angle) * off))
+			local w = size * (0.55 - b * 0.06)
+			table.insert(
+				parts,
+				spec("Ball", v(w, w * 0.42, w), yawed(c, angle), {
+					name = "JungleCrown",
+					color = colors[(k + b) % math.max(1, #colors) + 1] or theme.grass,
+					collide = false,
+					role = "Tree",
+					deco = true,
+				})
+			)
+			table.insert(tips, { c = c, w = w, angle = angle })
+		end
+		-- Lianas: thin strands from the crown's underside, swinging a little outwards.
+		local strands = 2 + k % 2
+		for s = 1, strands do
+			local crown = tips[(s - 1) % #tips + 1]
+			local a = crown.angle + s * 1.9
+			local from = add(crown.c, v(math.cos(a) * crown.w * 0.32, -crown.w * 0.12, math.sin(a) * crown.w * 0.32))
+			local drop = size * (0.3 + noise(k, s) * 0.25)
+			local to = add(from, v(math.cos(a) * 0.6, -drop, math.sin(a) * 0.6))
+			table.insert(
+				parts,
+				beam(from, to, 0.28, 0.28, {
+					name = "Liana",
+					color = theme.moss or theme.rope,
+					role = "Liana",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		return parts
+	end
+
+	-- Fern: four or five leaves fanned out around the middle, tilted outwards.
+	function DECO_KITS.Fern(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local leaves = 4 + k % 2
+		for b = 1, leaves do
+			local angle = yaw + (b - 1) / leaves * math.pi * 2
+			local dir = v(math.cos(angle), 0, math.sin(angle))
+			local tip = add(at, add(scale(dir, size * 0.5), v(0, size * (0.35 + noise(k, b) * 0.15), 0)))
+			table.insert(
+				parts,
+				beam(add(at, v(0, 0.2, 0)), tip, size * 0.22, 0.15, {
+					name = "FernLeaf",
+					color = colors[(k + b) % math.max(1, #colors) + 1] or theme.grass,
+					collide = false,
+					role = "Fern",
+					deco = true,
+					detail = b > 3,
+				})
+			)
+		end
+		return parts
+	end
+
+	-- Idol: a carved stone head (block with brow, dark eyes and mouth) under a moss cap.
+	function DECO_KITS.Idol(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local stone = colors[1] or theme.ruin or theme.cliffLight
+		local moss = colors[2] or theme.moss or theme.grass
+		local dark = theme.ruinDark or theme.cliffDark
+		local w = size * 0.7
+		local c, sn = math.cos(yaw), math.sin(yaw)
+		-- Front of the face = local -Z of yawed().
+		local function front(d: number, y: number, side: number): V
+			return add(at, v(-sn * d + c * side, y, -c * d - sn * side))
+		end
+		local parts = {
+			spec("Block", v(w, size, w * 0.8), yawed(add(at, v(0, size / 2, 0)), yaw), {
+				name = "IdolHead",
+				color = stone,
+				role = "Ruin",
+				deco = true,
+			}),
+			spec("Block", v(w * 1.1, size * 0.14, w * 0.3), yawed(front(w * 0.42, size * 0.68, 0), yaw), {
+				name = "IdolBrow",
+				color = dark,
+				collide = false,
+				role = "Ruin",
+				deco = true,
+			}),
+			spec("Block", v(w * 0.6, size * 0.1, 0.2), yawed(front(w * 0.41, size * 0.25, 0), yaw), {
+				name = "IdolMouth",
+				color = dark,
+				collide = false,
+				role = "Ruin",
+				deco = true,
+				detail = true,
+			}),
+		}
+		for _, side in { -1, 1 } do
+			table.insert(
+				parts,
+				spec("Block", v(w * 0.18, size * 0.12, 0.2), yawed(front(w * 0.41, size * 0.5, side * w * 0.22), yaw), {
+					name = "IdolEye",
+					color = if k % 2 == 0 then theme.glow else dark,
+					material = if k % 2 == 0 then "Neon" else "SmoothPlastic",
+					collide = false,
+					role = "Ruin",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		table.insert(
+			parts,
+			spec("Ball", v(w * 1.05, size * 0.3, w * 0.9), yawed(add(at, v(0, size, 0)), yaw), {
+				name = "IdolMoss",
+				color = moss,
+				collide = false,
+				role = "Ruin",
+				deco = true,
+				detail = true,
+			})
+		)
+		return parts
+	end
+
+	-- Fireflies and Mist: invisible emitter parts (IslandBuilder adds the particles).
+	function DECO_KITS.Fireflies(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return {
+			spec("Block", v(size, size * 0.4, size), yawed(add(at, v(0, 2 + size * 0.2, 0)), yaw), {
+				name = "FireflySwarm",
+				color = colors[1] or theme.glow,
+				transparency = 1,
+				collide = false,
+				role = "Fireflies",
+				deco = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.Mist(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return {
+			spec("Block", v(size, 0.4, size), yawed(add(at, v(0, 0.6, 0)), yaw), {
+				name = "MistPatch",
+				color = colors[1] or { 230, 240, 235 },
+				transparency = 1,
+				collide = false,
+				role = "Mist",
+				deco = true,
+			}),
+		}
+	end
+
+	-- Desert Pyramids kits (#84): "Dune" (a sand ridge of two wedges, long windward and
+	-- short lee side), "Pyramid" (small step pyramid), "Oasis" (pond with palms) and
+	-- "Cactus" (saguaro with arms and a flower).
+	function DECO_KITS.Dune(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local sand = colors[(k - 1) % #colors + 1] or theme.grass
+		local height = size * (0.18 + noise(k, 4) * 0.08)
+		local width = size * 0.55
+		local c, s = math.cos(yaw), math.sin(yaw)
+		local back = v(s, 0, c)
+		local long, short = size * 0.6, size * 0.28
+		local ridge = add(at, v(0, height / 2 - 0.15, 0))
+		return {
+			spec("Wedge", v(width, height, long), yawed(add(ridge, scale(back, -long / 2)), yaw), {
+				name = "Dune",
+				color = sand,
+				role = "Dune",
+				deco = true,
+			}),
+			spec("Wedge", v(width, height, short), yawed(add(ridge, scale(back, short / 2)), yaw + math.pi), {
+				name = "DuneLee",
+				color = colors[k % #colors + 1] or sand,
+				role = "Dune",
+				deco = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.Pyramid(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local stone = colors[1] or theme.cliffLight
+		local dark = colors[2] or theme.cliff
+		local tiers = 3 + k % 2
+		local step = size / tiers
+		local h = size * 0.22
+		for t = 1, tiers do
+			local w = size - (t - 1) * step
+			table.insert(
+				parts,
+				spec("Block", v(w, h, w), yawed(add(at, v(0, (t - 0.5) * h, 0)), yaw), {
+					name = "MiniPyramid",
+					color = if t % 2 == 0 then dark else stone,
+					role = "Pyramid",
+					deco = true,
+					-- The small top tier is optional.
+					detail = t == tiers,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Oasis(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		table.insert(
+			parts,
+			disc(add(at, v(0, 0.12, 0)), size, 0.24, {
+				name = "OasisShore",
+				color = theme.grassLight or theme.grass,
+				collide = false,
+				role = "Oasis",
+				deco = true,
+			})
+		)
+		table.insert(
+			parts,
+			disc(add(at, v(0, 0.3, 0)), size * 0.72, 0.2, {
+				name = "OasisWater",
+				color = theme.water,
+				material = "Glass",
+				transparency = 0.2,
+				collide = false,
+				role = "Oasis",
+				deco = true,
+			})
+		)
+		local leaf = colors[1] or { 70, 160, 70 }
+		local leafDark = colors[2] or leaf
+		local trunk = theme.wood or { 160, 120, 80 }
+		local palms = 1 + k % 2
+		for b = 1, palms do
+			local angle = yaw + b * 2.4
+			local base = add(at, v(math.cos(angle) * size * 0.44, 0, math.sin(angle) * size * 0.44))
+			local height = size * (0.7 + noise(k, b) * 0.25)
+			local lean = size * 0.15
+			local top = add(base, v(-math.cos(angle) * lean, height, -math.sin(angle) * lean))
+			table.insert(
+				parts,
+				beam(base, top, size * 0.08, size * 0.08, {
+					name = "PalmTrunk",
+					color = trunk,
+					role = "Oasis",
+					deco = true,
+				})
+			)
+			for f = 1, 4 do
+				local a = angle + f * math.pi / 2 + 0.4
+				local tip = add(top, v(math.cos(a) * size * 0.32, -size * 0.1, math.sin(a) * size * 0.32))
+				table.insert(
+					parts,
+					beam(top, tip, size * 0.14, size * 0.03, {
+						name = "PalmLeaf",
+						color = if f % 2 == 0 then leafDark else leaf,
+						collide = false,
+						role = "Oasis",
+						deco = true,
+						detail = f > 2,
+					})
+				)
+			end
+		end
+		return parts
+	end
+
+	function DECO_KITS.Cactus(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local green = colors[(k - 1) % #colors + 1] or { 80, 150, 80 }
+		local d = size * 0.2
+		table.insert(
+			parts,
+			disc(add(at, v(0, size / 2, 0)), d, size, {
+				name = "Cactus",
+				color = green,
+				role = "Cactus",
+				deco = true,
+			})
+		)
+		local arms = k % 3
+		for a = 1, arms do
+			local side = if a == 1 then 1 else -1
+			local c, s = math.cos(yaw) * side, math.sin(yaw) * side
+			local h = size * (0.35 + noise(k, a) * 0.2)
+			local out = d * 1.3
+			table.insert(
+				parts,
+				beam(add(at, v(0, h, 0)), add(at, v(c * out, h, -s * out)), d * 0.7, d * 0.7, {
+					name = "CactusArm",
+					color = green,
+					collide = false,
+					role = "Cactus",
+					deco = true,
+				})
+			)
+			table.insert(
+				parts,
+				disc(add(at, v(c * out, h + size * 0.15, -s * out)), d * 0.7, size * 0.32, {
+					name = "CactusArm",
+					color = green,
+					collide = false,
+					role = "Cactus",
+					deco = true,
+				})
+			)
+		end
+		if k % 2 == 0 then
+			table.insert(
+				parts,
+				ball(add(at, v(0, size + d * 0.1, 0)), d * 0.7, {
+					name = "CactusFlower",
+					color = theme.flowers and theme.flowers[k % #theme.flowers + 1] or { 255, 110, 150 },
+					role = "Cactus",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		return parts
+	end
+
+	-- Haunted castle kits (#85). SpookyTree: a bare, dark trunk (collides) with crooked
+	-- branches reaching up and out, a twig at each branch end (detail) and, on every third
+	-- tree, a little bat sleeping upside down under a branch (detail).
+	function DECO_KITS.SpookyTree(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local bark = colors[(k - 1) % math.max(1, #colors) + 1] or theme.wood
+		local trunkD = size * 0.1
+		local height = size * 0.6
+		table.insert(
+			parts,
+			disc(add(at, v(0, height / 2, 0)), trunkD, height, {
+				name = "SpookyTrunk",
+				color = bark,
+				role = "Tree",
+				deco = true,
+			})
+		)
+		table.insert(
+			parts,
+			disc(add(at, v(0, size * 0.03, 0)), trunkD * 1.9, size * 0.06, {
+				name = "SpookyRoots",
+				color = theme.woodDark or bark,
+				collide = false,
+				role = "Tree",
+				deco = true,
+			})
+		)
+		local branches = 3 + k % 2
+		for b = 1, branches do
+			local angle = yaw + (b - 1) / branches * math.pi * 2 + noise(k, b) * 0.6
+			local dir = v(math.cos(angle), 0, math.sin(angle))
+			local from = add(at, v(0, height * (0.55 + b * 0.1), 0))
+			local reach = size * (0.28 + noise(b, k) * 0.12)
+			local to = add(from, add(scale(dir, reach), v(0, size * (0.12 + noise(b + 3, k) * 0.14), 0)))
+			table.insert(
+				parts,
+				beam(from, to, size * 0.045, size * 0.045, {
+					name = "SpookyBranch",
+					color = bark,
+					collide = false,
+					role = "Tree",
+					deco = true,
+				})
+			)
+			-- Twig: a short crooked end bending the other way.
+			local twig = add(to, add(scale(v(-dir[3], 0, dir[1]), size * 0.08), v(0, size * 0.08, 0)))
+			table.insert(
+				parts,
+				beam(to, twig, size * 0.03, size * 0.03, {
+					name = "SpookyTwig",
+					color = bark,
+					collide = false,
+					role = "Tree",
+					deco = true,
+					detail = true,
+				})
+			)
+			if b == 1 and k % 3 == 0 then
+				local bat = add(scale(add(from, to), 0.5), v(0, -0.9, 0))
+				table.insert(
+					parts,
+					spec("Ball", v(0.7, 1.2, 0.7), yawed(bat, angle), {
+						name = "SleepingBat",
+						color = { 52, 44, 66 },
+						collide = false,
+						role = "Bat",
+						deco = true,
+						detail = true,
+					})
+				)
+			end
+		end
+		return parts
+	end
+
+	-- Pumpkin: a round orange body (collides) with a rib ball on every second one, a green
+	-- stem and on every third a carved face with glowing eyes and mouth (Neon, no light,
+	-- detail) looking along the yaw.
+	function DECO_KITS.Pumpkin(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local color = colors[(k - 1) % math.max(1, #colors) + 1] or theme.pumpkin or { 255, 140, 40 }
+		local h = size * 0.72
+		local parts = {
+			spec("Ball", v(size, h, size), yawed(add(at, v(0, h / 2, 0)), yaw), {
+				name = "PumpkinBody",
+				color = color,
+				role = "Pumpkin",
+				deco = true,
+			}),
+			disc(add(at, v(0, h + size * 0.08, 0)), size * 0.16, size * 0.2, {
+				name = "PumpkinStem",
+				color = { 96, 120, 52 },
+				collide = false,
+				role = "Pumpkin",
+				deco = true,
+			}),
+		}
+		if k % 2 == 0 then
+			table.insert(
+				parts,
+				spec("Ball", v(size * 0.62, h * 0.96, size * 1.04), yawed(add(at, v(0, h / 2, 0)), yaw), {
+					name = "PumpkinRib",
+					color = color,
+					collide = false,
+					role = "Pumpkin",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		if k % 3 == 1 then
+			local c, sn = math.cos(yaw), math.sin(yaw)
+			-- Front of the face = local -Z of yawed().
+			local function front(y: number, side: number): V
+				local d = size * 0.49
+				return add(at, v(-sn * d + c * side, y, -c * d - sn * side))
+			end
+			local glow = { 255, 210, 90 }
+			for _, sideX in { -1, 1 } do
+				table.insert(
+					parts,
+					spec("Block", v(size * 0.16, size * 0.14, 0.2), yawed(front(h * 0.62, sideX * size * 0.18), yaw), {
+						name = "PumpkinEye",
+						color = glow,
+						material = "Neon",
+						collide = false,
+						role = "Pumpkin",
+						deco = true,
+						detail = true,
+					})
+				)
+			end
+			table.insert(
+				parts,
+				spec("Block", v(size * 0.4, size * 0.1, 0.2), yawed(front(h * 0.34, 0), yaw), {
+					name = "PumpkinMouth",
+					color = glow,
+					material = "Neon",
+					collide = false,
+					role = "Pumpkin",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		return parts
+	end
+
+	-- Bats: a small flock of three bats flying high over the spot (body and two raised
+	-- wings each, no collision; wings are detail).
+	function DECO_KITS.Bats(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local dark = colors[1] or { 52, 44, 66 }
+		for b = 1, 3 do
+			local angle = yaw + b * 2.1
+			local body = add(
+				at,
+				v(math.cos(angle) * size * 0.35, 10 + size * 0.4 + noise(k, b) * 6, math.sin(angle) * size * 0.35)
+			)
+			local heading = yaw + noise(b, k) * 0.8
+			local side = v(-math.sin(heading), 0, math.cos(heading))
+			table.insert(
+				parts,
+				spec("Ball", v(0.8, 0.7, 1), yawed(body, heading), {
+					name = "Bat",
+					color = dark,
+					collide = false,
+					role = "Bat",
+					deco = true,
+				})
+			)
+			for _, s in { -1, 1 } do
+				local tip = add(body, add(scale(side, s * 1.5), v(0, 0.55, 0)))
+				table.insert(
+					parts,
+					beam(body, tip, 0.9, 0.1, {
+						name = "BatWing",
+						color = dark,
+						collide = false,
+						role = "Bat",
+						deco = true,
+						detail = true,
+					})
+				)
+			end
+		end
+		return parts
+	end
+
+	-- Dino age kit (#86). Bones: one of three fossil finds lying in the grass - a single
+	-- bone with knobbed ends, a small rib cage (spine and arching ribs, the outer pair
+	-- optional) or a skull with dark eye sockets. Nothing collides (they lie flat).
+	function DECO_KITS.Bones(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local bone = colors[1] or theme.bone or { 236, 224, 196 }
+		local dir = v(math.cos(yaw), 0, math.sin(yaw))
+		local side = v(-math.sin(yaw), 0, math.cos(yaw))
+		local kind = k % 3
+		if kind == 0 then
+			local a = add(at, add(scale(dir, -size * 0.4), v(0, 0.3, 0)))
+			local b = add(at, add(scale(dir, size * 0.4), v(0, 0.3, 0)))
+			table.insert(
+				parts,
+				beam(a, b, 0.4, 0.4, { name = "BoneShaft", color = bone, collide = false, role = "Bone", deco = true })
+			)
+			for _, e in { a, b } do
+				for _, s in { -1, 1 } do
+					table.insert(
+						parts,
+						ball(add(e, scale(side, s * 0.25)), 0.6, {
+							name = "BoneKnob",
+							color = bone,
+							collide = false,
+							role = "Bone",
+							deco = true,
+							detail = s > 0,
+						})
+					)
+				end
+			end
+		elseif kind == 1 then
+			local a = add(at, add(scale(dir, -size * 0.45), v(0, 0.3, 0)))
+			local b = add(at, add(scale(dir, size * 0.45), v(0, 0.3, 0)))
+			table.insert(
+				parts,
+				beam(a, b, 0.4, 0.4, { name = "BoneSpine", color = bone, collide = false, role = "Bone", deco = true })
+			)
+			for r = 1, 3 do
+				local root = add(a, scale(sub(b, a), r / 4))
+				for _, s in { -1, 1 } do
+					local arc = add(root, add(scale(side, s * size * 0.28), v(0, size * 0.32, 0)))
+					local low = add(root, add(scale(side, s * size * 0.36), v(0, 0.1, 0)))
+					table.insert(
+						parts,
+						beam(arc, low, 0.24, 0.24, {
+							name = "BoneRib",
+							color = bone,
+							collide = false,
+							role = "Bone",
+							deco = true,
+							detail = r ~= 2,
+						})
+					)
+				end
+			end
+		else
+			local c = add(at, v(0, size * 0.18, 0))
+			table.insert(
+				parts,
+				spec("Block", v(size * 0.55, size * 0.34, size * 0.36), yawed(c, yaw), {
+					name = "BoneSkull",
+					color = bone,
+					collide = false,
+					role = "Bone",
+					deco = true,
+				})
+			)
+			for _, s in { -1, 1 } do
+				local eye =
+					add(c, add(add(scale(dir, -size * 0.08), scale(side, s * size * 0.19)), v(0, size * 0.05, 0)))
+				table.insert(
+					parts,
+					ball(eye, size * 0.12, {
+						name = "BoneEyeSocket",
+						color = theme.basaltDark or { 52, 46, 46 },
+						collide = false,
+						role = "Bone",
+						deco = true,
+						detail = true,
+					})
+				)
+			end
+		end
+		return parts
+	end
+
+	-- Crystal cave kits (#87). GlowShroom: a mushroom with a pale stem and a glowing cap
+	-- (every second cap lights up at night, #105), spots on the cap and a small mushroom
+	-- beside it (optional). Stalagmite: two to four rock spikes rising from the floor (the
+	-- biggest collides). CavePool: a small glowing pool in a stone ring (lights up at night).
+	function DECO_KITS.GlowShroom(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local cap = colors[(k - 1) % math.max(#colors, 1) + 1] or theme.glow
+		local stem = { 230, 226, 240 }
+		local h = size * 0.7
+		table.insert(
+			parts,
+			disc(add(at, v(0, h / 2, 0)), size * 0.22, h, {
+				name = "GlowShroomStem",
+				color = stem,
+				collide = false,
+				role = "Mushroom",
+				deco = true,
+			})
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(size * 0.9, size * 0.38, size * 0.9), yawed(add(at, v(0, h, 0)), yaw), {
+				name = "GlowShroomCap",
+				color = cap,
+				material = "Neon",
+				collide = false,
+				role = "Mushroom",
+				deco = true,
+				night = k % 2 == 0,
+			})
+		)
+		for s = 1, 2 do
+			local angle = yaw + s * 2.6
+			table.insert(
+				parts,
+				ball(
+					add(at, v(math.cos(angle) * size * 0.22, h + size * 0.15, math.sin(angle) * size * 0.22)),
+					size * 0.12,
+					{
+						name = "GlowShroomSpot",
+						color = { 245, 245, 255 },
+						collide = false,
+						role = "Mushroom",
+						deco = true,
+						detail = true,
+					}
+				)
+			)
+		end
+		local side = add(at, v(math.cos(yaw) * size * 0.5, 0, math.sin(yaw) * size * 0.5))
+		table.insert(
+			parts,
+			disc(add(side, v(0, h * 0.22, 0)), size * 0.1, h * 0.44, {
+				name = "GlowShroomStem",
+				color = stem,
+				collide = false,
+				role = "Mushroom",
+				deco = true,
+				detail = true,
+			})
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(size * 0.4, size * 0.18, size * 0.4), yawed(add(side, v(0, h * 0.44, 0)), yaw), {
+				name = "GlowShroomCapSmall",
+				color = colors[k % math.max(#colors, 1) + 1] or cap,
+				material = "Neon",
+				collide = false,
+				role = "Mushroom",
+				deco = true,
+				detail = true,
+			})
+		)
+		return parts
+	end
+
+	function DECO_KITS.Stalagmite(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local stones = if #colors > 0 then colors else { theme.cliff, theme.cliffLight }
+		local parts = {}
+		local count = 2 + k % 3
+		for b = 1, count do
+			local angle = yaw + b * 2.3
+			local r = if b == 1 then 0 else size * 0.22
+			local base = add(at, v(math.cos(angle) * r, 0, math.sin(angle) * r))
+			local h = size * (1.2 - b * 0.22) * (0.8 + noise(k, b) * 0.4)
+			-- Never exactly upright: a vertical beam has no defined orientation.
+			local tip = add(base, v(math.cos(angle) * 0.25, h, math.sin(angle) * 0.25))
+			local w = size * (0.32 - b * 0.04)
+			table.insert(
+				parts,
+				beam(base, tip, w, w, {
+					name = "Stalagmite",
+					color = stones[(k + b) % #stones + 1],
+					collide = b == 1,
+					role = "Stalagmite",
+					deco = true,
+					detail = b > 2,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.CavePool(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {
+			disc(add(at, v(0, 0.2, 0)), size, 0.4, {
+				name = "CavePoolRim",
+				color = theme.cliffLight,
+				collide = false,
+				role = "Pool",
+				deco = true,
+			}),
+			disc(add(at, v(0, 0.3, 0)), size * 0.8, 0.3, {
+				name = "CavePoolWater",
+				color = colors[1] or theme.water,
+				material = "Glass",
+				transparency = 0.2,
+				collide = false,
+				role = "Pool",
+				deco = true,
+				night = true,
+			}),
+		}
+		for s = 1, 3 do
+			local angle = yaw + s * 2.1
+			table.insert(
+				parts,
+				ball(add(at, v(math.cos(angle) * size * 0.5, 0.3, math.sin(angle) * size * 0.5)), size * 0.2, {
+					name = "CavePoolStone",
+					color = theme.cliff,
+					collide = false,
+					role = "Pool",
+					deco = true,
+					detail = s > 1,
+				})
+			)
+		end
+		return parts
+	end
+
+	-- Cloud city kits (#88). FloatingIsle: a small floating island hovering above the
+	-- ground (a rock cone under a grass top, sometimes a tiny tree or a cloud, nothing
+	-- collides). CloudPuff: a cluster of three to five cloud balls on the ground. SunOrb: a
+	-- golden glowing orb on a slim gold column ("golden light"; the orb is optional, the
+	-- first four orbs carry a light).
+	function DECO_KITS.FloatingIsle(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local hover = 10 + noise(k, 21) * 6
+		local top = add(at, v(0, hover, 0))
+		table.insert(
+			parts,
+			disc(top, size, size * 0.18, {
+				name = "IsleTop",
+				color = colors[1] or theme.grass,
+				collide = false,
+				role = "FloatingIsle",
+				deco = true,
+			})
+		)
+		-- Rock underside: a squashed ball hanging below the grass top, well off the ground.
+		table.insert(
+			parts,
+			spec("Ball", v(size * 0.85, size * 0.6, size * 0.85), yawed(add(top, v(0, -size * 0.28, 0)), yaw), {
+				name = "IsleRock",
+				color = colors[2] or theme.cliff,
+				collide = false,
+				role = "FloatingIsle",
+				deco = true,
+			})
+		)
+		if k % 2 == 0 then
+			local trunk = add(top, v(0, size * 0.09, 0))
+			table.insert(
+				parts,
+				disc(add(trunk, v(0, size * 0.22, 0)), size * 0.1, size * 0.44, {
+					name = "IsleTrunk",
+					color = theme.wood,
+					collide = false,
+					role = "FloatingIsle",
+					deco = true,
+					detail = true,
+				})
+			)
+			table.insert(
+				parts,
+				ball(add(trunk, v(0, size * 0.55, 0)), size * 0.45, {
+					name = "IsleCrown",
+					color = colors[3] or theme.grassLight,
+					collide = false,
+					role = "FloatingIsle",
+					deco = true,
+					detail = true,
+				})
+			)
+		else
+			table.insert(
+				parts,
+				ball(add(top, v(0, size * 0.25, 0)), size * 0.4, {
+					name = "IsleCloud",
+					color = theme.rim,
+					material = "SmoothPlastic",
+					collide = false,
+					role = "FloatingIsle",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.CloudPuff(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local count = 3 + k % 3
+		for b = 1, count do
+			local angle = yaw + b * 2.4
+			local r = if b == 1 then 0 else size * 0.3
+			local d = size * (0.7 - b * 0.08)
+			table.insert(
+				parts,
+				ball(add(at, v(math.cos(angle) * r, d * 0.35, math.sin(angle) * r)), d, {
+					name = "CloudPuff",
+					color = colors[(b - 1) % math.max(#colors, 1) + 1] or theme.rim,
+					material = "SmoothPlastic",
+					collide = false,
+					role = "Cloud",
+					deco = true,
+					detail = b > 3,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.SunOrb(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return {
+			disc(add(at, v(0, size * 0.5, 0)), size * 0.2, size, {
+				name = "SunColumn",
+				color = theme.gold or { 255, 200, 80 },
+				role = "Lamp",
+				deco = true,
+			}),
+			ball(add(at, v(0, size * 1.15, 0)), size * 0.45, {
+				name = "SunOrb",
+				color = colors[1] or theme.glow,
+				material = "Neon",
+				collide = false,
+				-- Only the first four orbs get a PointLight (role Glow): golden light, no glare.
+				role = if k <= 4 then "Glow" else "SunGlow",
+				deco = true,
+				detail = true,
+			}),
+		}
+	end
+
+	-- Old-world kits (#104), all script-built and cheap (2-6 parts each):
+	-- "Lantern" (post with a lamp; the lamp is marked `night` = lights up at night, #105),
+	-- "FlowerBed", "FenceRow", "HayStack", "Shell", "Driftwood", "Starfish", "IceSpike",
+	-- "SnowPile", "BasaltCluster", "Lolli", "CandyStick", "Gumdrop", "Crystal", "Crater",
+	-- and the invisible emitters "Snowfall", "Embers" and "Stars" (IslandBuilder adds the
+	-- particles, throttled on graphics "Low" by GraphicsQuality).
+	local function emitter(role: string, at: V, size: number, height: number, lift: number, color: { number }): PartSpec
+		return spec("Block", v(size, height, size), yawed(add(at, v(0, lift, 0)), 0), {
+			name = role .. "Emitter",
+			color = color,
+			transparency = 1,
+			collide = false,
+			role = role,
+			deco = true,
+		})
+	end
+
+	-- Pizza paradise kits (#89). SalamiHill: a salami mountain (a squashed salami ball with
+	-- pale fat spots, every second one with a smaller hill beside it). CheeseRiver: a
+	-- winding flat stream of melted cheese on the ground (nothing collides). FloatingSlice: a
+	-- pizza slice hovering in the air (cheese triangle, crust edge, a salami on top).
+	function DECO_KITS.SalamiHill(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local meat = colors[1] or theme.salami
+		local fat = colors[2] or { 250, 226, 214 }
+		local hills = { { 0, 0, size } }
+		if k % 2 == 0 then
+			table.insert(hills, { math.cos(yaw) * size * 0.45, math.sin(yaw) * size * 0.45, size * 0.6 })
+		end
+		for h, hill in hills do
+			local d = hill[3]
+			local center = add(at, v(hill[1] * 0.6, d * 0.2, hill[2] * 0.6))
+			table.insert(
+				parts,
+				spec("Ball", v(d * 0.8, d * 0.75, d * 0.8), yawed(center, yaw), {
+					name = "SalamiHill",
+					color = meat,
+					role = "SalamiHill",
+					deco = true,
+				})
+			)
+			for f = 1, (if h == 1 then 3 else 2) do
+				local a = yaw + f * 2.1
+				local spot = add(center, v(math.cos(a) * d * 0.28, d * 0.22, math.sin(a) * d * 0.28))
+				table.insert(
+					parts,
+					ball(spot, d * 0.12, {
+						name = "SalamiFat",
+						color = fat,
+						collide = false,
+						role = "SalamiHill",
+						deco = true,
+						detail = true,
+					})
+				)
+			end
+		end
+		return parts
+	end
+
+	function DECO_KITS.CheeseRiver(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local dx, dz = math.cos(yaw), math.sin(yaw)
+		local function point(t: number, side: number): V
+			local along = (t - 0.5) * size * 0.8
+			local off = side * size * 0.12
+			return v(at[1] + dx * along - dz * off, groundY + 0.12, at[3] + dz * along + dx * off)
+		end
+		local previous = point(0, 0)
+		for s = 1, 4 do
+			local nextPoint = point(s / 4, if s == 4 then 0 elseif s % 2 == 1 then 1 else -1)
+			local dir = unit(sub(nextPoint, previous))
+			table.insert(
+				parts,
+				beam(add(previous, scale(dir, -0.6)), add(nextPoint, scale(dir, 0.6)), 2.4, 0.2, {
+					name = "CheeseRiver",
+					color = colors[1] or theme.water,
+					collide = false,
+					role = "CheeseRiver",
+					deco = true,
+				})
+			)
+			previous = nextPoint
+		end
+		return parts
+	end
+
+	function DECO_KITS.FloatingSlice(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		local hover = 8 + noise(k, 31) * 8
+		local dx, dz = math.cos(yaw), math.sin(yaw)
+		local center = add(at, v(0, hover, 0))
+		local tip = add(center, v(dx * size * 0.6, -size * 0.15, dz * size * 0.6))
+		local left =
+			add(center, v(-dx * size * 0.4 - dz * size * 0.35, size * 0.1, -dz * size * 0.4 + dx * size * 0.35))
+		local right =
+			add(center, v(-dx * size * 0.4 + dz * size * 0.35, size * 0.1, -dz * size * 0.4 - dx * size * 0.35))
+		local props = {
+			name = "SliceCheese",
+			color = colors[2] or { 255, 214, 92 },
+			collide = false,
+			role = "FloatingSlice",
+			deco = true,
+		}
+		triangle(parts, tip, left, right, 0.4, props)
+		table.insert(
+			parts,
+			beam(left, right, size * 0.18, size * 0.16, {
+				name = "SliceCrust",
+				color = colors[1] or { 214, 150, 70 },
+				collide = false,
+				role = "FloatingSlice",
+				deco = true,
+			})
+		)
+		table.insert(
+			parts,
+			spec("Ball", v(size * 0.22, size * 0.06, size * 0.22), yawed(add(center, v(0, 0.3, 0)), yaw), {
+				name = "SliceSalami",
+				color = colors[3] or theme.salami,
+				collide = false,
+				role = "FloatingSlice",
+				deco = true,
+				detail = true,
+			})
+		)
+		return parts
+	end
+
+	function DECO_KITS.Lantern(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local height = size * 1.6
+		local wood = theme.woodDark or theme.wood
+		return {
+			disc(add(at, v(0, height / 2, 0)), 0.45, height, {
+				name = "LanternPost",
+				color = colors[2] or wood,
+				role = "Lantern",
+				deco = true,
+			}),
+			spec("Block", v(1.1, 1.1, 1.1), yawed(add(at, v(0, height + 0.55, 0)), yaw), {
+				name = "LanternLamp",
+				color = colors[1] or { 255, 226, 150 },
+				material = "Glass",
+				transparency = 0.2,
+				collide = false,
+				role = "Lantern",
+				deco = true,
+				night = true,
+			}),
+			spec("Block", v(1.5, 0.3, 1.5), yawed(add(at, v(0, height + 1.25, 0)), yaw), {
+				name = "LanternCap",
+				color = colors[2] or wood,
+				role = "Lantern",
+				deco = true,
+				detail = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.FlowerBed(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {
+			disc(add(at, v(0, 0.2, 0)), size, 0.4, {
+				name = "FlowerBedSoil",
+				color = theme.cliffDark or { 120, 84, 60 },
+				collide = false,
+				role = "FlowerBed",
+				deco = true,
+			}),
+		}
+		local flowers = if #colors > 0 then colors else theme.flowers
+		for b = 1, 5 do
+			local angle = yaw + b * 1.256
+			local r = size * 0.28 * (b == 5 and 0 or 1)
+			table.insert(
+				parts,
+				ball(add(at, v(math.cos(angle) * r, 0.9, math.sin(angle) * r)), size * 0.26, {
+					name = "FlowerBlossom",
+					color = flowers[(k + b) % #flowers + 1],
+					collide = false,
+					role = "FlowerBed",
+					deco = true,
+					detail = b > 2,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.FenceRow(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local paint = colors[1] or theme.rim
+		local c, s = math.cos(yaw), math.sin(yaw)
+		local side = v(c * size / 2, 0, -s * size / 2)
+		local parts = {}
+		for _, sx in { -1, 1 } do
+			table.insert(
+				parts,
+				spec("Block", v(0.5, 2.6, 0.5), yawed(add(add(at, scale(side, sx)), v(0, 1.3, 0)), yaw), {
+					name = "FencePost",
+					color = paint,
+					role = "Fence",
+					deco = true,
+				})
+			)
+		end
+		for i, y in { 1.0, 2.0 } do
+			table.insert(
+				parts,
+				beam(add(add(at, scale(side, -1)), v(0, y, 0)), add(add(at, side), v(0, y, 0)), 0.25, 0.35, {
+					name = "FenceRail",
+					color = paint,
+					role = "Fence",
+					deco = true,
+					detail = i == 2,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.HayStack(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local hay = colors[1] or { 236, 200, 98 }
+		local d = size * 0.5
+		local c, s = math.cos(yaw), math.sin(yaw)
+		local parts = {}
+		local spots = { { 0, 0, d / 2 }, { d * 1.05, 0, d / 2 }, { d * 0.52, 0, d * 1.4 } }
+		for b, o in spots do
+			if b <= 1 + k % 3 then
+				local p = add(at, v(o[1] * c, o[3], -o[1] * s))
+				table.insert(
+					parts,
+					spec("Cylinder", v(d * 1.2, d, d), yawed(p, yaw + math.pi / 2), {
+						name = "HayBaleRound",
+						color = if b == 2 then colors[2] or hay else hay,
+						role = "Hay",
+						deco = true,
+						detail = b > 1,
+					})
+				)
+			end
+		end
+		return parts
+	end
+
+	function DECO_KITS.Shell(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local shells = if #colors > 0 then colors else theme.flowers
+		local parts = {}
+		for b = 1, 3 do
+			local angle = yaw + b * 2.2
+			local r = size * 0.35 * (b - 1)
+			table.insert(
+				parts,
+				disc(add(at, v(math.cos(angle) * r, 0.1, math.sin(angle) * r)), size * (0.45 - b * 0.08), 0.2, {
+					name = "Seashell",
+					color = shells[(k + b) % #shells + 1],
+					collide = false,
+					role = "Shell",
+					deco = true,
+					detail = b > 1,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Driftwood(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local wood = colors[1] or { 190, 170, 146 }
+		local c, s = math.cos(yaw), math.sin(yaw)
+		local dir = v(c * size / 2, 0, -s * size / 2)
+		local a, b = add(at, scale(dir, -1)), add(at, dir)
+		return {
+			beam(add(a, v(0, 0.35, 0)), add(b, v(0, 0.45, 0)), 0.7, 0.7, {
+				name = "DriftwoodLog",
+				color = wood,
+				collide = false,
+				role = "Driftwood",
+				deco = true,
+			}),
+			beam(add(at, v(0, 0.5, 0)), add(at, v(-s * size * 0.3, 1.1, -c * size * 0.3)), 0.35, 0.35, {
+				name = "DriftwoodBranch",
+				color = colors[2] or wood,
+				collide = false,
+				role = "Driftwood",
+				deco = true,
+				detail = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.Starfish(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local color = colors[(k - 1) % math.max(#colors, 1) + 1] or { 255, 140, 90 }
+		local parts = {
+			disc(add(at, v(0, 0.12, 0)), size * 0.3, 0.24, {
+				name = "StarfishBody",
+				color = color,
+				collide = false,
+				role = "Starfish",
+				deco = true,
+			}),
+		}
+		for b = 1, 5 do
+			local angle = yaw + b * math.pi * 0.4
+			local tip = add(at, v(math.cos(angle) * size / 2, 0.12, math.sin(angle) * size / 2))
+			table.insert(
+				parts,
+				beam(add(at, v(0, 0.12, 0)), tip, size * 0.14, 0.2, {
+					name = "StarfishArm",
+					color = color,
+					collide = false,
+					role = "Starfish",
+					deco = true,
+					detail = true,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.IceSpike(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local ice = colors[1] or theme.ice or { 170, 222, 255 }
+		local parts = {}
+		for b = 1, 3 do
+			local angle = yaw + b * 2.1
+			local base = add(at, v(math.cos(angle) * size * 0.2 * (b - 1), 0, math.sin(angle) * size * 0.2 * (b - 1)))
+			local height = size * (1.4 - b * 0.3)
+			local tip = add(
+				base,
+				v(math.cos(angle) * size * 0.15 * (b - 0.8), height, math.sin(angle) * size * 0.15 * (b - 0.8))
+			)
+			table.insert(
+				parts,
+				beam(base, tip, size * (0.36 - b * 0.06), size * (0.36 - b * 0.06), {
+					name = "IceSpike",
+					color = if b == 2 then colors[2] or ice else ice,
+					material = "Glass",
+					transparency = 0.15,
+					role = "IceSpike",
+					deco = true,
+					detail = b > 1,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.SnowPile(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local snow = colors[1] or theme.snow or { 248, 252, 255 }
+		local parts = {}
+		for b = 1, 3 do
+			local angle = yaw + b * 2.1
+			local r = size * 0.3 * (b - 1)
+			local d = size * (1 - b * 0.2)
+			table.insert(
+				parts,
+				disc(add(at, v(math.cos(angle) * r * 0.5, 0.25 + (b - 1) * 0.45, math.sin(angle) * r * 0.5)), d, 0.5, {
+					name = "SnowPile",
+					color = snow,
+					collide = false,
+					role = "Snow",
+					deco = true,
+					detail = b > 1,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.BasaltCluster(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local stones = if #colors > 0 then colors else theme.basalt or { theme.cliffDark }
+		local parts = {}
+		local count = 3 + k % 3
+		for b = 1, count do
+			local angle = yaw + b * 1.9
+			local r = if b == 1 then 0 else size * 0.28
+			local d = size * 0.34
+			local height = size * (1.5 - b * 0.22) * (0.8 + noise(k, b) * 0.4)
+			table.insert(
+				parts,
+				disc(add(at, v(math.cos(angle) * r, height / 2, math.sin(angle) * r)), d, height, {
+					name = "BasaltPillar",
+					color = stones[(k + b) % #stones + 1],
+					role = "Basalt",
+					deco = true,
+					detail = b > 2,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Lolli(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local candy = if #colors > 0 then colors else theme.candy or theme.flowers
+		local height = size * 1.3
+		local c, s = math.cos(yaw), math.sin(yaw)
+		local head = add(at, v(0, height + size * 0.3, 0))
+		return {
+			disc(add(at, v(0, height / 2, 0)), 0.3, height, {
+				name = "LolliStick",
+				color = theme.frosting or { 255, 246, 250 },
+				role = "Lolli",
+				deco = true,
+			}),
+			spec("Cylinder", v(0.35, size * 0.7, size * 0.7), yawed(head, yaw), {
+				name = "LolliCandy",
+				color = candy[(k - 1) % #candy + 1],
+				collide = false,
+				role = "Lolli",
+				deco = true,
+			}),
+			spec("Cylinder", v(0.4, size * 0.36, size * 0.36), yawed(add(head, v(c * 0.03, 0, -s * 0.03)), yaw), {
+				name = "LolliSwirl",
+				color = candy[k % #candy + 1],
+				collide = false,
+				role = "Lolli",
+				deco = true,
+				detail = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.CandyStick(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local red, white = colors[1] or theme.rim, colors[2] or theme.frosting or { 255, 246, 250 }
+		local seg = size * 0.4
+		local parts = {}
+		for b = 1, 4 do
+			table.insert(
+				parts,
+				disc(add(at, v(0, seg * (b - 0.5), 0)), 0.6, seg, {
+					name = "CandyStickStripe",
+					color = if b % 2 == 1 then red else white,
+					role = "CandyStick",
+					deco = true,
+					detail = b > 2,
+				})
+			)
+		end
+		local top = add(at, v(0, seg * 4, 0))
+		local c, s = math.cos(yaw), math.sin(yaw)
+		table.insert(
+			parts,
+			beam(top, add(top, v(c * size * 0.4, size * 0.2, -s * size * 0.4)), 0.55, 0.55, {
+				name = "CandyStickHook",
+				color = red,
+				role = "CandyStick",
+				deco = true,
+				detail = true,
+			})
+		)
+		return parts
+	end
+
+	function DECO_KITS.Gumdrop(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local candy = if #colors > 0 then colors else theme.candy or theme.flowers
+		return {
+			ball(add(at, v(0, size * 0.3, 0)), size, {
+				name = "Gumdrop",
+				color = candy[(k - 1) % #candy + 1],
+				material = "Glass",
+				transparency = 0.1,
+				collide = false,
+				role = "Gumdrop",
+				deco = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.Crystal(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		local parts = {}
+		for b = 1, 3 do
+			local angle = yaw + b * 2.1
+			-- Never exactly upright: a vertical beam has no defined orientation.
+			local lean = size * 0.25 * (b - 0.8)
+			local base = add(at, v(math.cos(angle) * size * 0.15 * (b - 1), 0, math.sin(angle) * size * 0.15 * (b - 1)))
+			local tip = add(base, v(math.cos(angle) * lean, size * (1.3 - b * 0.25), math.sin(angle) * lean))
+			table.insert(
+				parts,
+				beam(base, tip, size * (0.34 - b * 0.06), size * (0.34 - b * 0.06), {
+					name = "SpaceCrystalShard",
+					color = colors[(k + b) % math.max(#colors, 1) + 1] or theme.glow,
+					-- Neon without role Glow: glows, but no PointLight (few lights per island).
+					material = if b == 1 then "Neon" else "Glass",
+					role = "Crystal",
+					deco = true,
+					detail = b > 1,
+				})
+			)
+		end
+		return parts
+	end
+
+	function DECO_KITS.Crater(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return {
+			disc(add(at, v(0, 0.15, 0)), size, 0.3, {
+				name = "CraterRim",
+				color = colors[1] or theme.cliffLight,
+				collide = false,
+				role = "Crater",
+				deco = true,
+			}),
+			disc(add(at, v(0, 0.2, 0)), size * 0.7, 0.32, {
+				name = "CraterFloor",
+				color = colors[2] or theme.cliffDark,
+				collide = false,
+				role = "Crater",
+				deco = true,
+			}),
+		}
+	end
+
+	function DECO_KITS.Snowfall(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return { emitter("Snowfall", at, size, 1, 24, colors[1] or { 255, 255, 255 }) }
+	end
+
+	function DECO_KITS.Embers(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return { emitter("Embers", at, size, 0.4, 0.5, colors[1] or theme.glow or { 255, 128, 36 }) }
+	end
+
+	function DECO_KITS.Stars(at: V, size: number, yaw: number, colors: { { number } }, k: number, theme: any)
+		return { emitter("Stars", at, size, size * 0.3, 8, colors[1] or { 255, 250, 220 }) }
+	end
+
+	-- Places theme.deco on a world island (after the trees, sharing their keep-out rules).
+	local function scatterDeco(
+		island: Island,
+		keepOut: (x: number, z: number, r: number) -> boolean,
+		seed: number,
+		theme: any
+	)
+		local deco = theme.deco
+		if deco == nil then
+			return
+		end
+		local outline = island.outline
+		local center = island.center
+		-- Candidate spots: rings inside the rim, in a fixed pseudo-random order.
+		local spots = {}
+		for ring, inset in { 6, 14, 24, 36, 50 } do
+			for i, p in outline do
+				local dx, dz = p[1] - center[1], p[2] - center[3]
+				local d = math.sqrt(dx * dx + dz * dz)
+				local x = p[1] - dx / d * inset + (noise(i, seed + ring) - 0.5) * 6
+				local z = p[2] - dz / d * inset + (noise(seed + ring, i) - 0.5) * 6
+				table.insert(spots, { x = x, z = z, order = noise(i * 7 + ring, seed) })
+			end
+		end
+		-- Plus a loose grid over the whole island (between the field and the rim).
+		for gx = -half + 6, half - 6, 9 do
+			for gz = -half + 6, half - 6, 9 do
+				local x = center[1] + gx + (noise(gx, gz + seed) - 0.5) * 5
+				local z = center[3] + gz + (noise(gz + seed, gx) - 0.5) * 5
+				table.insert(spots, { x = x, z = z, order = noise(gx * 3 + gz, seed + 1) })
+			end
+		end
+		table.sort(spots, function(a, b)
+			return a.order < b.order
+		end)
+		local placed: { { x: number, z: number, r: number } } = {}
+		local used = 0
+		local cursor = 1
+		local function free(x: number, z: number, r: number): boolean
+			if keepOut(x, z, r) then
+				return false
+			end
+			-- The whole piece stands on the island (fallen columns and branches reach out).
+			for _, o in { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				if not IslandPlan.isInsideOutline(outline, x + o[1] * (r + 2), z + o[2] * (r + 2)) then
+					return false
+				end
+			end
+			for _, other in island.models do
+				local ox, oz = other.position[1], other.position[3]
+				if math.sqrt((ox - x) ^ 2 + (oz - z) ^ 2) < other.width * 0.45 + r then
+					return false
+				end
+			end
+			for _, other in placed do
+				if math.sqrt((other.x - x) ^ 2 + (other.z - z) ^ 2) < other.r + r + 0.5 then
+					return false
+				end
+			end
+			-- Camera corridor behind the player at a station (#104): from where the player
+			-- stands (9 studs in front) to where the camera hangs (~14 studs further out).
+			for name, station in island.stations do
+				if name ~= "Landmark" then
+					local fx, fz = -math.sin(station.yaw), -math.cos(station.yaw)
+					local px, pz = x - station.position[1], z - station.position[3]
+					local t = math.clamp(px * fx + pz * fz, 9, 24)
+					local dx, dz = px - fx * t, pz - fz * t
+					if math.sqrt(dx * dx + dz * dz) < r + 3 then
+						return false
+					end
+				end
+			end
+			return true
+		end
+		for kitIndex, item in deco.kits do
+			local build = DECO_KITS[item.kit]
+			assert(build, `unknown deco kit {item.kit}`)
+			local placedOfKit = 0
+			local tries = 0
+			while placedOfKit < item.count and cursor <= #spots and tries < #spots do
+				tries += 1
+				local spot = spots[cursor]
+				cursor += 1
+				local k = placedOfKit + 1
+				local size = lerp(item.size[1], item.size[2], noise(k * 3 + kitIndex, seed))
+				local r = size * 0.42
+				if free(spot.x, spot.z, r) then
+					local parts = build(
+						v(spot.x, groundY, spot.z),
+						size,
+						noise(k, seed + kitIndex) * math.pi * 2,
+						item.colors or {},
+						k,
+						theme
+					)
+					if used + #parts > deco.budget then
+						return
+					end
+					for _, part in parts do
+						table.insert(island.parts, part)
+					end
+					used += #parts
+					placedOfKit += 1
+					table.insert(placed, { x = spot.x, z = spot.z, r = r })
+				end
+			end
+			-- Every kit starts over at the first spots that were too close or blocked.
+			cursor = 1
+		end
+	end
+
+	local function buildIsland(center: V, index: number, world: any, openFront: boolean, openBack: boolean): Island
 		local island = newIsland("world", center)
-		island.worldIndex = index
 		local theme = themeOf(world.id)
 		local layout = config.layout
 		local openings
@@ -1756,12 +4921,14 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 			exponent = 4,
 			wobble = 0.09,
 			seed = index * 1.7,
-			openFront = true,
-			openBack = index < #worlds,
+			openFront = openFront,
+			openBack = openBack,
 			openingHalf = bridgeWidth / 2,
 		})
-		island.openings.front = v(center[1], groundY, center[3] + half)
-		if index < #worlds then
+		if openFront then
+			island.openings.front = v(center[1], groundY, center[3] + half)
+		end
+		if openBack then
 			island.openings.back = v(center[1], groundY, center[3] - half)
 		end
 
@@ -1785,6 +4952,19 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 		stations.Van = side(layout.van)
 		stations.Portal = side(layout.portal)
 		stations.Landmark = { position = localToWorld(center, layout.landmark), yaw = 0 }
+		-- Spot kept for the hidden chest (#100, theme.secretChest = { x, z, clear }): on the
+		-- terrace top when it lies on a terrace, facing the island's middle. WorldMap puts
+		-- an invisible anchor part "SecretChestAnchor" there; trees and deco keep clear.
+		local chest = theme.secretChest
+		if chest then
+			local p = localToWorld(center, { chest[1], chest[2] })
+			for _, t in layout.terraces do
+				if math.sqrt((chest[1] - t[1]) ^ 2 + (chest[2] - t[2]) ^ 2) < t[3] then
+					p[2] = groundY + t[4]
+				end
+			end
+			stations.SecretChest = { position = p, yaw = facing(center[1] - p[1], center[3] - p[3]), clear = chest[3] }
+		end
 
 		local pondAt = localToWorld(center, layout.pond)
 		local gap = pond(island, pondAt, 8, theme)
@@ -1946,7 +5126,10 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 			end
 			return false
 		end
-		scatterTrees(island, keepOut, index * 13, theme)
+		if theme.trees ~= false then
+			scatterTrees(island, keepOut, index * 13, theme)
+		end
+		scatterDeco(island, keepOut, index * 17, theme)
 
 		-- Bushes and flower beds along the field's long sides and around the pond.
 		local fieldHalfX = layout.field.size[1] / 2
@@ -1980,8 +5163,42 @@ function IslandPlan.new(config: any, worlds: { any }): Plan
 		end
 		local world = worlds[index]
 		assert(world, `no world {index}`)
-		local island = worldIsland(index, world)
+		local island = buildIsland(plan.worldCenter(index), index, world, true, index < #worlds)
+		island.worldIndex = index
 		cache[index] = island
+		return island
+	end
+
+	-- Event islands (#77) float in a row beside the spawn island (towards +X), clear of
+	-- the world chain along -Z. No bridges: the portal brings players there. Same floor
+	-- plan and themes as the worlds (islands.themes[eventWorld.id]).
+	function plan.eventCenter(slot: number): { number }
+		-- One island spacing per slot to the side of the chain: a bridge length clear of world 1.
+		return v(spacing * slot, groundY, spawnCenter[3])
+	end
+
+	function plan.eventIndexAt(x: number, z: number): number?
+		for slot = 1, #eventWorlds do
+			local c = plan.eventCenter(slot)
+			if math.abs(x - c[1]) <= half and math.abs(z - c[3]) <= half then
+				return slot
+			end
+		end
+		return nil
+	end
+
+	local eventCache: { [number]: Island } = {}
+	function plan.eventIsland(slot: number): Island
+		local cached = eventCache[slot]
+		if cached then
+			return cached
+		end
+		local world = eventWorlds[slot]
+		assert(world, `no event island {slot}`)
+		local island = buildIsland(plan.eventCenter(slot), 100 + slot, world, false, false)
+		island.kind = "event"
+		island.eventIndex = slot
+		eventCache[slot] = island
 		return island
 	end
 

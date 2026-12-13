@@ -4,20 +4,29 @@
 -- sees them); each client moves all pet models locally for smooth following (PetFollow).
 --
 -- Replicated player attributes:
---   Pets            JSON list of { uid, petId, equipped }
+--   Pets            JSON list of { uid, petId, equipped, variant, shiny, locked, bonus, level, xp, xpNeeded }
+--                   (variant "Normal"|"Gold"|"Rainbow", bonus = effective GameRules.petBonus, #80;
+--                   level 1-10, xp inside the level, xpNeeded = -1 at the max level, #90)
 --   PetSlots        how many pets can be equipped
 --   InventorySlots  how many pets can be owned (full inventory blocks opening eggs)
 --   CoinMultiplier  1 + sum of equipped pet bonuses
+--   PetTeams        JSON list (one per team) of saved pet uids that still exist (#91)
+--   AutoDelete      JSON { [rarity]: true } of the rarities deleted when hatching (#91)
+-- Pet management (#91): the Pets list also carries `name` (custom name, already filtered
+-- by TextService) and `foundAt` (Unix time); `locked` only while features.petLock is on.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
+local Features = require(ReplicatedStorage.Shared.Features)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local GameRules = require(ReplicatedStorage.Shared.GameRules)
 local ModelLibrary = require(ReplicatedStorage.Shared.ModelLibrary)
 local Net = require(ReplicatedStorage.Shared.Net)
+local AnalyticsService = require(script.Parent.AnalyticsService)
 local PlayerStates = require(script.Parent.PlayerStates)
 local SignText = require(script.Parent.SignText)
 local Texts = require(ReplicatedStorage.Shared.Texts)
@@ -31,6 +40,20 @@ local MODEL_SIZE_PER_RARITY = 0.25
 -- PetFollow holds the pivot HOVER (1.4) studs above the ground; the models' bottom
 -- should float just above it, like the placeholder ball did.
 local MODEL_LIFT = 1.2
+-- Merging (#80): at most one merge request per player in this many seconds.
+local MERGE_COOLDOWN = 0.4
+-- Pet levels (#90): play time is credited as XP to the equipped pets every this many seconds.
+local XP_TICK = 10
+-- Pet management (#91): at most one request per player in this many seconds (renaming
+-- calls the text filter, so it waits longer).
+local MANAGE_COOLDOWN = 0.25
+local RENAME_COOLDOWN = 2
+-- Longer raw names are refused before they reach the text filter.
+local RENAME_MAX_BYTES = 200
+-- Name tag / glow colours of the variants and the Shiny sparkles.
+local GOLD_COLOR = Color3.fromRGB(255, 200, 40)
+local RAINBOW_COLOR = Color3.fromRGB(255, 120, 220)
+local SHINY_COLOR = Color3.fromRGB(255, 245, 170)
 
 local PetService = {}
 
@@ -83,9 +106,38 @@ local function modelPet(petId: string, origin: CFrame): (Model?, BasePart?, numb
 	return model, root, boxSize.Y - MODEL_LIFT
 end
 
+-- Variant look (#80): Gold glows golden, Rainbow glows pink (the client cycles the
+-- colours of models tagged with the "Variant" attribute, see PetFollow), Shiny pets
+-- sparkle. Particles follow the low-graphics setting (GraphicsQuality).
+local function addVariantLook(body: BasePart, pet: GameRules.OwnedPet)
+	local variant = pet.variant or "Normal"
+	if variant ~= "Normal" then
+		local light = Instance.new("PointLight")
+		light.Name = "VariantGlow"
+		light.Color = if variant == "Rainbow" then RAINBOW_COLOR else GOLD_COLOR
+		light.Range = 7
+		light.Brightness = 1.6
+		light.Parent = body
+	end
+	if pet.shiny then
+		local sparkles = Instance.new("ParticleEmitter")
+		sparkles.Name = "ShinySparkles"
+		sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparkles.Color = ColorSequence.new(SHINY_COLOR)
+		sparkles.LightEmission = 1
+		sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+		sparkles.Lifetime = NumberRange.new(0.6, 1.1)
+		sparkles.Rate = 6
+		sparkles.Speed = NumberRange.new(0.5, 1.5)
+		sparkles.SpreadAngle = Vector2.new(180, 180)
+		sparkles.Parent = body
+	end
+end
+
 -- Pet: the imported model, or a placeholder (round body in the rarity color with
--- eyes); both with a name tag.
-local function buildPet(uid: number, petId: string, origin: CFrame, parent: Instance): Model
+-- eyes); both with a name tag (variant and Shiny in the name, #80).
+local function buildPet(pet: GameRules.OwnedPet, origin: CFrame, parent: Instance): Model
+	local uid, petId = pet.uid, pet.petId
 	local model, body, height = modelPet(petId, origin)
 	if model == nil or body == nil then
 		model = Instance.new("Model")
@@ -106,6 +158,9 @@ local function buildPet(uid: number, petId: string, origin: CFrame, parent: Inst
 	assert(model and body, "pet model without body")
 	model.Name = tostring(uid)
 	model:SetAttribute("PetId", petId)
+	model:SetAttribute("Variant", pet.variant or "Normal")
+	model:SetAttribute("Shiny", pet.shiny == true)
+	addVariantLook(body, pet)
 
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.fromOffset(160, 32)
@@ -117,9 +172,28 @@ local function buildPet(uid: number, petId: string, origin: CFrame, parent: Inst
 	text.BackgroundTransparency = 1
 	text.Font = Enum.Font.FredokaOne
 	text.TextScaled = true
-	-- Each player reads the pet name in their language (#68).
-	SignText.set(text, "sign.name", { name = Texts.nameArg(GameConfig.pets[petId]) })
-	text.TextColor3 = rarityColor(petId)
+	-- Each player reads the pet name in their language (#68), with variant/Shiny (#80).
+	-- A custom name (#91, filtered for everyone on the server) replaces it.
+	local variant = pet.variant or "Normal"
+	model:SetAttribute("PetName", pet.name or "")
+	if pet.name then
+		SignText.set(text, "sign.name", { name = if pet.shiny then `✨ {pet.name}` else pet.name })
+	elseif variant ~= "Normal" or pet.shiny then
+		local key = if variant ~= "Normal" then `pets.name.{variant}` else "pets.name.shiny"
+		local nameArg = Texts.nameArg(GameConfig.pets[petId])
+		if variant ~= "Normal" and pet.shiny then
+			-- "✨ Gold-Katze": shiny wraps the variant name.
+			SignText.set(text, "pets.name.shiny", { pet = { key = key, args = { pet = nameArg } } })
+		else
+			SignText.set(text, key, { pet = nameArg })
+		end
+	else
+		SignText.set(text, "sign.name", { name = Texts.nameArg(GameConfig.pets[petId]) })
+	end
+	text.TextColor3 = if variant == "Gold"
+		then GOLD_COLOR
+		elseif variant == "Rainbow" then RAINBOW_COLOR
+		else rarityColor(petId)
 	text.TextStrokeTransparency = 0.2
 	text.Parent = tag
 	tag.Parent = body
@@ -157,23 +231,25 @@ function PetService.start()
 
 	local function syncModels(player: Player, state: PlayerState)
 		local folder = ownerFolder(player)
-		local wanted: { [string]: string } = {}
+		local wanted: { [string]: GameRules.OwnedPet } = {}
 		for _, pet in state.pets do
 			if table.find(state.equipped, pet.uid) then
-				wanted[tostring(pet.uid)] = pet.petId
+				wanted[tostring(pet.uid)] = pet
 			end
 		end
 		for _, child in folder:GetChildren() do
-			if wanted[child.Name] == nil then
+			local pet = wanted[child.Name]
+			-- Renamed (#91): rebuild the model so its name tag shows the new name.
+			if pet == nil or child:GetAttribute("PetName") ~= (pet.name or "") then
 				child:Destroy()
 			end
 		end
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local origin = if root then root.CFrame * CFrame.new(0, 0, 4) else CFrame.new(0, 3, 0)
-		for uid, petId in wanted do
+		for uid, pet in wanted do
 			if folder:FindFirstChild(uid) == nil then
-				buildPet(tonumber(uid) :: number, petId, origin, folder)
+				buildPet(pet, origin, folder)
 			end
 		end
 		-- Slot order for the follow formation = order of equipping.
@@ -192,9 +268,24 @@ function PetService.start()
 				uid = pet.uid,
 				petId = pet.petId,
 				equipped = table.find(state.equipped, pet.uid) ~= nil,
+				variant = rules.petVariant(pet),
+				shiny = pet.shiny == true,
+				locked = rules.isPetLocked(pet),
+				bonus = rules.petBonus(pet),
+				level = rules.petLevel(pet),
+				xp = math.floor(rules.petXp(pet)),
+				xpNeeded = rules.petXpNeeded(rules.petLevel(pet)) or -1,
+				name = pet.name,
+				foundAt = pet.foundAt,
 			})
 		end
 		player:SetAttribute("Pets", HttpService:JSONEncode(list))
+		local teams = {}
+		for i = 1, rules.teamCount() do
+			teams[i] = rules.petTeam(state, i)
+		end
+		player:SetAttribute("PetTeams", HttpService:JSONEncode(teams))
+		player:SetAttribute("AutoDelete", HttpService:JSONEncode(state.autoDelete or {}))
 		player:SetAttribute("PetSlots", rules.petSlots(state))
 		player:SetAttribute("InventorySlots", rules.inventorySlots(state))
 		-- Pets only (the rebirth factor is shown in the rebirth menu).
@@ -243,7 +334,169 @@ function PetService.start()
 		end
 	end)
 
+	-- Merging (#80): the rules pick the pets; the client gets the new pet and the used
+	-- uids for its animation.
+	local features = Features.new(GameConfig.features)
+	local petMerged = Net.event("PetMerged")
+	local lastMerge: { [Player]: number } = {}
+	Net.event("MergePets").OnServerEvent
+		:Connect(features.guard("petMerge", function(player: Player, petId: unknown, variant: unknown)
+			if type(petId) ~= "string" or type(variant) ~= "string" then
+				return
+			end
+			local now = os.clock()
+			if now - (lastMerge[player] or -math.huge) < MERGE_COOLDOWN then
+				return
+			end
+			lastMerge[player] = now
+			local state = PlayerStates.get(player)
+			if state == nil then
+				return
+			end
+			local result = rules.mergePets(state, petId, variant, os.time())
+			if not result.ok then
+				notify:FireClient(player, result.reason)
+				return
+			end
+			PlayerStates.set(player, result.state)
+			local pet = result.pet :: GameRules.OwnedPet
+			AnalyticsService.logMerge(player, rules.petVariant(pet))
+			petMerged:FireClient(player, {
+				uid = pet.uid,
+				petId = pet.petId,
+				variant = rules.petVariant(pet),
+				shiny = pet.shiny == true,
+				bonus = rules.petBonus(pet),
+				level = rules.petLevel(pet),
+			}, result.consumed)
+		end))
+
+	-- Pet levels (#90): equipped pets gain XP from play time (like the play time gifts,
+	-- time while the state is still loading is not credited). A level up is announced
+	-- with Notify("PetLevelUp", level, petId).
+	local lastXp: { [Player]: number } = {}
+	local function trackXp(player: Player)
+		lastXp[player] = os.clock()
+	end
+	Players.PlayerAdded:Connect(trackXp)
+	for _, player in Players:GetPlayers() do
+		trackXp(player)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(XP_TICK)
+			if not features.enabled("petLevels") then
+				continue
+			end
+			local now = os.clock()
+			for player, since in lastXp do
+				lastXp[player] = now
+				local state = PlayerStates.get(player)
+				if state == nil then
+					continue
+				end
+				local result = rules.addPetXp(state, now - since)
+				if not result.ok then
+					continue
+				end
+				if result.state ~= state then
+					PlayerStates.set(player, result.state)
+				end
+				for _, up in result.leveledUp do
+					notify:FireClient(player, "PetLevelUp", up.level, up.petId)
+				end
+			end
+		end
+	end)
+
+	-- Pet management (#91): lock, delete several, auto-delete, teams, rename. Every request
+	-- goes through its feature switch and the rules; failures come back as Notify.
+	local lastManage: { [Player]: number } = {}
+	local function manage(featureId: string, cooldown: number, run: (Player, PlayerState, ...any) -> GameRules.Result?)
+		return features.guard(featureId, function(player: Player, ...: any)
+			local now = os.clock()
+			if now - (lastManage[player] or -math.huge) < cooldown then
+				return
+			end
+			lastManage[player] = now
+			local state = PlayerStates.get(player)
+			if state == nil then
+				return
+			end
+			local result = run(player, state, ...)
+			if result == nil then
+				return
+			end
+			if result.ok then
+				-- The state may have changed while the text filter ran (rename).
+				PlayerStates.set(player, result.state)
+			elseif result.reason ~= "Unchanged" then
+				notify:FireClient(player, result.reason)
+			end
+		end)
+	end
+
+	Net.event("LockPet").OnServerEvent:Connect(manage("petLock", MANAGE_COOLDOWN, function(_, state, uid, locked)
+		if type(uid) ~= "number" or type(locked) ~= "boolean" then
+			return nil
+		end
+		return rules.setPetLocked(state, uid, locked)
+	end))
+	Net.event("DeletePets").OnServerEvent:Connect(manage("petMultiDelete", MANAGE_COOLDOWN, function(_, state, uids)
+		if type(uids) ~= "table" then
+			return nil
+		end
+		return rules.deletePets(state, uids)
+	end))
+	Net.event("SetAutoDelete").OnServerEvent
+		:Connect(manage("petAutoDelete", MANAGE_COOLDOWN, function(_, state, rarity, enabled)
+			if type(rarity) ~= "string" or type(enabled) ~= "boolean" then
+				return nil
+			end
+			return rules.setAutoDelete(state, rarity, enabled)
+		end))
+	Net.event("SaveTeam").OnServerEvent:Connect(manage("petTeams", MANAGE_COOLDOWN, function(_, state, index)
+		if type(index) ~= "number" then
+			return nil
+		end
+		return rules.saveTeam(state, index)
+	end))
+	Net.event("EquipTeam").OnServerEvent:Connect(manage("petTeams", MANAGE_COOLDOWN, function(_, state, index)
+		if type(index) ~= "number" then
+			return nil
+		end
+		return rules.equipTeam(state, index)
+	end))
+	-- Renaming: the raw name is filtered for everyone (it shows on the name tag above the
+	-- pet) before the rules check it. A filter error refuses the name (Notify FilterFailed).
+	Net.event("RenamePet").OnServerEvent:Connect(manage("petRename", RENAME_COOLDOWN, function(player, _, uid, name)
+		if type(uid) ~= "number" or type(name) ~= "string" or #name > RENAME_MAX_BYTES then
+			return nil
+		end
+		local filtered = ""
+		if string.match(name, "%S") then
+			local ok, text = pcall(function()
+				local result = TextService:FilterStringAsync(name, player.UserId, Enum.TextFilterContext.PublicChat)
+				return result:GetNonChatStringForBroadcastAsync()
+			end)
+			if not ok or type(text) ~= "string" then
+				notify:FireClient(player, "FilterFailed")
+				return nil
+			end
+			filtered = text
+		end
+		-- Re-read the state: the filter call yields.
+		local current = PlayerStates.get(player)
+		if current == nil then
+			return nil
+		end
+		return rules.renamePet(current, uid, filtered)
+	end))
+
 	Players.PlayerRemoving:Connect(function(player)
+		lastManage[player] = nil
+		lastMerge[player] = nil
+		lastXp[player] = nil
 		local folder = petsFolder:FindFirstChild(tostring(player.UserId))
 		if folder then
 			folder:Destroy()

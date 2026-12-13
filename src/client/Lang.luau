@@ -75,9 +75,14 @@ function Lang.name(entry: Texts.Named): string
 	return Texts.name(Lang.language, entry)
 end
 
--- Name of the world with this id (the id itself if there is none).
+-- Name of the world or event island with this id (the id itself if there is none).
 function Lang.worldName(worldId: string): string
 	for _, world in GameConfig.worlds do
+		if world.id == worldId then
+			return Lang.name(world)
+		end
+	end
+	for _, world in GameConfig.eventWorlds do
 		if world.id == worldId then
 			return Lang.name(world)
 		end
@@ -95,9 +100,16 @@ function Lang.shortNumber(value: number): string
 	return Texts.shortNumber(Lang.language, value)
 end
 
+-- 0.012 -> "1,2" / "1.2" (put the % sign in the text).
+function Lang.percent(share: number): string
+	return Texts.percent(Lang.language, share)
+end
+
 -- "1.234.567" / "1,234,567".
 function Lang.integer(value: number): string
-	return Texts.integer(Lang.language, value)
+	-- Whole number with separators below a million, short form above (#118:
+	-- "1,5 Mio" instead of "1.500.000" everywhere in menus).
+	return Texts.shortNumber(Lang.language, value)
 end
 
 -- Roblox must not machine-translate our texts on top (#65): every ScreenGui in PlayerGui
