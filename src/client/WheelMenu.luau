@@ -33,8 +33,17 @@ local TILE_ID = "wheel"
 local MENU_ID = "wheel"
 local PROMPT_NAME = "WheelPrompt"
 local TILE_COLOR = Color3.fromRGB(170, 90, 220)
-local PANEL_SIZE = Vector2.new(760, 500)
-local VIEW_SIZE = 380
+local PANEL_SIZE = Vector2.new(820, 540)
+-- Wheel stage (#118 redesign): gold ring with bulbs around the live 3D wheel.
+local STAGE_SIZE = 404
+local RING = 22
+local VIEW_SIZE = STAGE_SIZE - 2 * RING
+local BULBS = 20
+local HEADER_HEIGHT = 84
+local HUB_SIZE = 96
+local CARD_HEIGHT = 56
+local PURPLE = Color3.fromRGB(150, 70, 210)
+local PURPLE_DARK = Color3.fromRGB(105, 45, 160)
 local SPIN_SECONDS = 4.5
 local TURNS = 4
 -- Camera distance and field of view of the menu view; labels sit at 62 % of the radius.
@@ -75,18 +84,44 @@ local function percentText(chance: number): string
 end
 
 -- Short label of a field (same as on the 3D wheel).
+local function fieldIcon(index: number): string
+	local field = GameConfig.luckyWheel.fields[index]
+	if field.jackpot then
+		return "⭐"
+	end
+	local kind = field.rewards[1].kind
+	return if kind == "Coins" then "💰" elseif kind == "Gems" then "💎" else "🧪"
+end
+
 local function fieldLabel(index: number): string
 	local field = GameConfig.luckyWheel.fields[index]
 	if field.jackpot then
-		return Lang.t("sign.wheelJackpot")
+		return `{fieldIcon(index)} {Lang.t("sign.wheelJackpot")}`
 	end
 	local reward = field.rewards[1]
+	local text
 	if reward.kind == "Coins" then
-		return Lang.t("sign.wheelCoins", { minutes = reward.minutes })
+		text = Lang.t("sign.wheelCoins", { minutes = reward.minutes })
 	elseif reward.kind == "Gems" then
-		return Lang.t("sign.wheelGems", { amount = reward.amount })
+		text = Lang.t("sign.wheelGems", { amount = reward.amount })
+	else
+		text = Lang.t("sign.wheelPotions", { amount = reward.amount })
 	end
-	return Lang.t("sign.wheelPotions", { amount = reward.amount })
+	return `{fieldIcon(index)} {text}`
+end
+
+local function circle(target: GuiObject)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = target
+end
+
+local function textStroke(label: TextLabel | TextButton, thickness: number)
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.Thickness = thickness
+	stroke.Color = UiKit.DARK
+	stroke.Parent = label
 end
 
 local function fieldColor(index: number): Color3
@@ -126,38 +161,84 @@ function WheelMenu.start()
 	})
 	-- No pulsing hint for the wheel (#118): the red dot alone shows a free spin.
 
-	-- Menu panel
+	-- Menu panel (#118 redesign): purple header, wheel stage on the left, prize cards,
+	-- free spin tickets and the spin button on the right.
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
 	panel.BackgroundColor3 = UiKit.CREAM
 	panel.Visible = false
+	panel.ClipsDescendants = true
 	UiKit.corner(panel, 24)
 	UiKit.stroke(panel, 4)
 	UiKit.placeMenu(gui, panel, PANEL_SIZE)
 
-	local title = UiKit.label(panel, Lang.t("wheel.title"))
-	title.Position = UDim2.fromOffset(24, 14)
-	title.Size = UDim2.new(1, -120, 0, 52)
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.BackgroundColor3 = PURPLE
+	header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
+	header.Parent = panel
+	local headerGradient = Instance.new("UIGradient")
+	headerGradient.Color = ColorSequence.new(PURPLE, PURPLE_DARK)
+	headerGradient.Rotation = 90
+	headerGradient.Parent = header
+
+	local title = UiKit.label(header, Lang.t("wheel.title"))
+	title.Position = UDim2.fromOffset(28, 12)
+	title.Size = UDim2.new(1, -140, 0, 60)
 	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = UiKit.CREAM
+	textStroke(title, 3)
 
 	local closeButton = UiKit.button(panel, "X", UiKit.RED)
 	closeButton.Name = "Close"
 	closeButton.AnchorPoint = Vector2.new(1, 0)
-	closeButton.Position = UDim2.new(1, -14, 0, 14)
+	closeButton.Position = UDim2.new(1, -12, 0, 6)
 	closeButton.Size = UDim2.fromOffset(72, 72)
+	closeButton.ZIndex = 3
+
+	-- Wheel stage: gold ring with blinking bulbs, the live 3D wheel inside, a red pointer
+	-- on top and a round spin button in the middle.
+	local stage = Instance.new("Frame")
+	stage.Name = "Stage"
+	stage.BackgroundColor3 = UiKit.COIN
+	stage.Position = UDim2.fromOffset(24, HEADER_HEIGHT + 20)
+	stage.Size = UDim2.fromOffset(STAGE_SIZE, STAGE_SIZE)
+	circle(stage)
+	UiKit.stroke(stage, 4)
+	stage.Parent = panel
+	local ringGradient = Instance.new("UIGradient")
+	ringGradient.Color = ColorSequence.new(Color3.fromRGB(255, 226, 120), Color3.fromRGB(220, 150, 30))
+	ringGradient.Rotation = 45
+	ringGradient.Parent = stage
+
+	local bulbs: { Frame } = {}
+	for index = 1, BULBS do
+		local a = (index - 1) / BULBS * math.pi * 2
+		local r = STAGE_SIZE / 2 - RING / 2
+		local bulb = Instance.new("Frame")
+		bulb.Name = `Bulb{index}`
+		bulb.AnchorPoint = Vector2.new(0.5, 0.5)
+		bulb.Position = UDim2.fromOffset(STAGE_SIZE / 2 + r * math.sin(a), STAGE_SIZE / 2 - r * math.cos(a))
+		bulb.Size = UDim2.fromOffset(12, 12)
+		bulb.BackgroundColor3 = UiKit.CREAM
+		bulb.ZIndex = 2
+		circle(bulb)
+		UiKit.stroke(bulb, 2)
+		bulb.Parent = stage
+		bulbs[index] = bulb
+	end
 
 	-- Live 3D view of the wheel (copy of the world wheel, filled once it exists).
 	local view = Instance.new("ViewportFrame")
 	view.Name = "Wheel"
-	view.Position = UDim2.fromOffset(20, 96)
+	view.Position = UDim2.fromOffset(RING, RING)
 	view.Size = UDim2.fromOffset(VIEW_SIZE, VIEW_SIZE)
-	view.BackgroundColor3 = Color3.fromRGB(255, 236, 200)
+	view.BackgroundColor3 = Color3.fromRGB(255, 244, 220)
 	view.Ambient = Color3.fromRGB(200, 200, 200)
 	view.LightColor = Color3.fromRGB(255, 255, 255)
 	view.LightDirection = Vector3.new(0, -0.4, 1)
-	UiKit.corner(view, 20)
-	UiKit.stroke(view, 3)
-	view.Parent = panel
+	circle(view)
+	view.Parent = stage
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = CAMERA_FOV
 	camera.Parent = view
@@ -170,85 +251,181 @@ function WheelMenu.start()
 	for index = 1, fieldCount do
 		local label = UiKit.label(view, fieldLabel(index))
 		label.AnchorPoint = Vector2.new(0.5, 0.5)
-		label.Size = UDim2.fromOffset(96, 34)
+		label.Size = UDim2.fromOffset(104, 34)
 		label.TextColor3 = UiKit.CREAM
 		label.ZIndex = 2
-		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 2
-		stroke.Color = UiKit.DARK
-		stroke.Parent = label
+		textStroke(label, 2)
 		labels[index] = label
 	end
 
-	-- Fields: colour, reward for this player, chance.
-	local list = Instance.new("Frame")
-	list.Name = "Fields"
-	list.BackgroundTransparency = 1
-	list.Position = UDim2.fromOffset(VIEW_SIZE + 40, 96)
-	list.Size = UDim2.new(1, -(VIEW_SIZE + 60), 0, 270)
-	list.Parent = panel
-	local listLayout = Instance.new("UIListLayout")
-	listLayout.Padding = UDim.new(0, 4)
-	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	listLayout.Parent = list
+	local pointer = UiKit.label(stage, "▼")
+	pointer.Name = "Pointer"
+	pointer.AnchorPoint = Vector2.new(0.5, 0.5)
+	pointer.Position = UDim2.new(0.5, 0, 0, 10)
+	pointer.Size = UDim2.fromOffset(56, 56)
+	pointer.TextColor3 = UiKit.RED
+	pointer.ZIndex = 5
+	textStroke(pointer, 3)
+
+	local hubButton = UiKit.button(stage, Lang.t("wheel.hub"), UiKit.RED)
+	hubButton.Name = "Hub"
+	hubButton.AnchorPoint = Vector2.new(0.5, 0.5)
+	hubButton.Position = UDim2.fromScale(0.5, 0.5)
+	hubButton.Size = UDim2.fromOffset(HUB_SIZE, HUB_SIZE)
+	hubButton.ZIndex = 5
+	-- Round instead of UiKit's rounded square; its border stroke turns gold.
+	for _, child in hubButton:GetChildren() do
+		if child:IsA("UICorner") then
+			child.CornerRadius = UDim.new(0.5, 0)
+		elseif child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Border then
+			child.Color = UiKit.COIN
+			child.Thickness = 5
+		end
+	end
+
+	-- Right column -----------------------------------------------------------------
+	local rightX = 24 + STAGE_SIZE + 24
+	local rightWidth = -(rightX + 24)
+
+	local prizesTitle = UiKit.label(panel, Lang.t("wheel.prizes"))
+	prizesTitle.Position = UDim2.fromOffset(rightX, HEADER_HEIGHT + 14)
+	prizesTitle.Size = UDim2.new(1, rightWidth, 0, 32)
+	prizesTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+	-- Prize cards, two columns: colour strip, icon + reward, chance.
+	local grid = Instance.new("Frame")
+	grid.Name = "Fields"
+	grid.BackgroundTransparency = 1
+	grid.Position = UDim2.fromOffset(rightX, HEADER_HEIGHT + 52)
+	grid.Size = UDim2.new(1, rightWidth, 0, 4 * (CARD_HEIGHT + 8))
+	grid.Parent = panel
+	local gridLayout = Instance.new("UIGridLayout")
+	gridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	gridLayout.CellSize = UDim2.new(0.5, -4, 0, CARD_HEIGHT)
+	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	gridLayout.Parent = grid
 	local rows: { { reward: TextLabel, chance: TextLabel } } = {}
 	for index = 1, fieldCount do
-		local row = Instance.new("Frame")
-		row.Name = `Field{index}`
-		row.LayoutOrder = index
-		row.BackgroundTransparency = 1
-		row.Size = UDim2.new(1, 0, 0, 29)
-		row.Parent = list
-		local swatch = Instance.new("Frame")
-		swatch.BackgroundColor3 = fieldColor(index)
-		swatch.Size = UDim2.fromOffset(22, 22)
-		swatch.Position = UDim2.fromOffset(0, 3)
-		UiKit.corner(swatch, 11)
-		UiKit.stroke(swatch, 2)
-		swatch.Parent = row
-		local reward = UiKit.label(row, "")
-		reward.Position = UDim2.fromOffset(30, 0)
-		reward.Size = UDim2.new(1, -100, 1, 0)
+		local jackpot = GameConfig.luckyWheel.fields[index].jackpot
+		local card = Instance.new("Frame")
+		card.Name = `Field{index}`
+		card.LayoutOrder = index
+		card.BackgroundColor3 = if jackpot then Color3.fromRGB(255, 226, 120) else Color3.fromRGB(255, 255, 255)
+		card.ClipsDescendants = true
+		UiKit.corner(card, 12)
+		local cardStroke = UiKit.stroke(card, if jackpot then 3 else 2)
+		if jackpot then
+			cardStroke.Color = Color3.fromRGB(200, 130, 20)
+		end
+		card.Parent = grid
+		local strip = Instance.new("Frame")
+		strip.BackgroundColor3 = fieldColor(index)
+		strip.BorderSizePixel = 0
+		strip.Size = UDim2.new(0, 10, 1, 0)
+		strip.Parent = card
+		local icon = UiKit.label(card, fieldIcon(index))
+		icon.Position = UDim2.fromOffset(14, 6)
+		icon.Size = UDim2.fromOffset(40, CARD_HEIGHT - 12)
+		local reward = UiKit.label(card, "")
+		reward.Position = UDim2.fromOffset(56, 4)
+		reward.Size = UDim2.new(1, -62, 0, 30)
 		reward.TextXAlignment = Enum.TextXAlignment.Left
-		local chance = UiKit.label(row, "")
-		chance.AnchorPoint = Vector2.new(1, 0)
-		chance.Position = UDim2.new(1, 0, 0, 0)
-		chance.Size = UDim2.fromOffset(66, 29)
-		chance.TextXAlignment = Enum.TextXAlignment.Right
+		local chance = UiKit.label(card, "")
+		chance.Position = UDim2.fromOffset(56, 32)
+		chance.Size = UDim2.new(1, -62, 0, 20)
+		chance.TextXAlignment = Enum.TextXAlignment.Left
 		chance.TextColor3 = Color3.fromRGB(110, 80, 55)
 		rows[index] = { reward = reward, chance = chance }
 	end
 
+	-- Free spin tickets (filled = still free today) and the status line.
+	local ticketY = HEADER_HEIGHT + 52 + 4 * (CARD_HEIGHT + 8) + 6
+	local tickets = Instance.new("Frame")
+	tickets.Name = "Tickets"
+	tickets.BackgroundTransparency = 1
+	tickets.Position = UDim2.fromOffset(rightX, ticketY)
+	tickets.Size = UDim2.new(1, rightWidth, 0, 34)
+	tickets.Parent = panel
+	local ticketLayout = Instance.new("UIListLayout")
+	ticketLayout.FillDirection = Enum.FillDirection.Horizontal
+	ticketLayout.Padding = UDim.new(0, 6)
+	ticketLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	ticketLayout.Parent = tickets
+	local ticketLabels: { TextLabel } = {}
+
 	local hintColor = Color3.fromRGB(110, 80, 55)
 	local status = UiKit.label(panel, "")
-	status.Position = UDim2.fromOffset(VIEW_SIZE + 40, 372)
-	status.Size = UDim2.new(1, -(VIEW_SIZE + 60), 0, 36)
+	status.Position = UDim2.fromOffset(rightX, ticketY + 36)
+	status.Size = UDim2.new(1, rightWidth, 0, 30)
+	status.TextXAlignment = Enum.TextXAlignment.Left
 	status.TextColor3 = hintColor
 
 	local spinButton = UiKit.button(panel, "", UiKit.GREEN)
 	spinButton.Name = "Spin"
-	spinButton.Position = UDim2.fromOffset(VIEW_SIZE + 40, 414)
-	spinButton.Size = UDim2.new(1, -(VIEW_SIZE + 60), 0, 66)
+	spinButton.AnchorPoint = Vector2.new(0, 1)
+	spinButton.Position = UDim2.new(0, rightX, 1, -20)
+	spinButton.Size = UDim2.new(1, rightWidth, 0, 70)
 	local priceIcon = Instance.new("Frame")
 	priceIcon.BackgroundTransparency = 1
 	priceIcon.AnchorPoint = Vector2.new(1, 0.5)
-	priceIcon.Position = UDim2.new(1, -4, 0.5, 0)
+	priceIcon.Position = UDim2.new(1, -6, 0.5, 0)
 	priceIcon.Size = UDim2.fromOffset(34, 34)
 	priceIcon.Parent = spinButton
 	UiKit.gemIcon(priceIcon, 34)
 
-	-- Big win text over the view at the end of a spin.
-	local winLabel = UiKit.label(view, "")
-	winLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-	winLabel.Position = UDim2.fromScale(0.5, 0.5)
-	winLabel.Size = UDim2.new(0.9, 0, 0, 70)
-	winLabel.TextColor3 = UiKit.COIN
-	winLabel.ZIndex = 4
-	winLabel.Visible = false
-	local winStroke = Instance.new("UIStroke")
-	winStroke.Thickness = 3
-	winStroke.Color = UiKit.DARK
-	winStroke.Parent = winLabel
+	-- Win banner over the wheel at the end of a spin, with a little confetti.
+	local winBanner = Instance.new("Frame")
+	winBanner.Name = "WinBanner"
+	winBanner.AnchorPoint = Vector2.new(0.5, 0.5)
+	winBanner.Position = UDim2.fromScale(0.5, 0.5)
+	winBanner.Size = UDim2.new(0.86, 0, 0, 120)
+	winBanner.BackgroundColor3 = UiKit.CREAM
+	winBanner.ZIndex = 8
+	winBanner.Visible = false
+	UiKit.corner(winBanner, 18)
+	local bannerStroke = UiKit.stroke(winBanner, 4)
+	bannerStroke.Color = Color3.fromRGB(220, 150, 30)
+	winBanner.Parent = stage
+	local winTitle = UiKit.label(winBanner, "")
+	winTitle.Position = UDim2.fromOffset(10, 8)
+	winTitle.Size = UDim2.new(1, -20, 0, 50)
+	winTitle.TextColor3 = UiKit.COIN
+	winTitle.ZIndex = 9
+	textStroke(winTitle, 3)
+	local winLabel = UiKit.label(winBanner, "")
+	winLabel.Position = UDim2.fromOffset(10, 60)
+	winLabel.Size = UDim2.new(1, -20, 0, 48)
+	winLabel.ZIndex = 9
+
+	local confettiColors = {
+		UiKit.RED,
+		UiKit.GREEN,
+		UiKit.COIN,
+		UiKit.GEM,
+		PURPLE,
+		UiKit.ORANGE,
+	}
+	local function confetti(amount: number)
+		for k = 1, amount do
+			local piece = Instance.new("Frame")
+			piece.BorderSizePixel = 0
+			piece.BackgroundColor3 = confettiColors[(k - 1) % #confettiColors + 1]
+			piece.Size = UDim2.fromOffset(math.random(6, 11), math.random(10, 16))
+			piece.Position = UDim2.fromOffset(math.random(20, STAGE_SIZE - 20), -10)
+			piece.Rotation = math.random(0, 360)
+			piece.ZIndex = 7
+			piece.Parent = stage
+			local fall = TweenInfo.new(1.2 + math.random() * 0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			TweenService:Create(piece, fall, {
+				Position = UDim2.fromOffset(piece.Position.X.Offset + math.random(-60, 60), STAGE_SIZE + 10),
+				Rotation = piece.Rotation + math.random(-360, 360),
+				BackgroundTransparency = 0.4,
+			}):Play()
+			task.delay(2.2, function()
+				piece:Destroy()
+			end)
+		end
+	end
 
 	-- Golden flash for the jackpot (only with screen flashes on).
 	local flash = Instance.new("Frame")
@@ -372,7 +549,23 @@ function WheelMenu.start()
 		end
 	end
 
+	local function updateTickets()
+		local total = math.max(current.freeTotal, 0)
+		while #ticketLabels < total do
+			local ticket = UiKit.label(tickets, "🎟️")
+			ticket.Size = UDim2.fromOffset(40, 34)
+			table.insert(ticketLabels, ticket)
+		end
+		for index, ticket in ticketLabels do
+			ticket.Visible = index <= total
+			-- Used tickets fade out; the left ones are the free spins still open today.
+			ticket.TextTransparency = if index <= current.free then 0 else 0.7
+		end
+	end
+
 	local function updateButton()
+		hubButton.Text = if spinning or waiting then "…" else Lang.t("wheel.hub")
+		hubButton.BackgroundColor3 = if spinning or waiting then UiKit.GREY else UiKit.RED
 		if spinning or waiting then
 			spinButton.Text = Lang.t("wheel.spinning")
 			spinButton.BackgroundColor3 = UiKit.GREY
@@ -396,10 +589,10 @@ function WheelMenu.start()
 		for index, row in rows do
 			local field = current.fields[index]
 			if field then
-				row.reward.Text = if field.jackpot
-					then `{Lang.t("wheel.jackpot")} {UiKit.rewardsText(field.rewards)}`
-					else UiKit.rewardsText(field.rewards)
-				row.chance.Text = percentText(field.chance)
+				row.reward.Text = UiKit.rewardsText(field.rewards)
+				row.chance.Text = if field.jackpot
+					then `{Lang.t("wheel.jackpot")} · {percentText(field.chance)}`
+					else percentText(field.chance)
 			end
 		end
 	end
@@ -410,6 +603,7 @@ function WheelMenu.start()
 		SideBar.setBadge(TILE_ID, current.free > 0)
 		SideBar.setCaption(TILE_ID, nil) -- #118: only the red dot shows a free spin
 		updateButton()
+		updateTickets()
 		updateStatusLine()
 		if panel.Visible then
 			updateRows()
@@ -450,6 +644,12 @@ function WheelMenu.start()
 					light.Color = if on then UiKit.COIN else UiKit.CREAM
 				end
 			end
+			if panel.Visible then
+				for index, bulb in bulbs do
+					local on = if spinning then (index + lightStep) % 4 == 0 else (index + lightStep) % 2 == 0
+					bulb.BackgroundColor3 = if on then Color3.fromRGB(255, 250, 200) else Color3.fromRGB(200, 120, 20)
+				end
+			end
 			if not spinning then
 				updateStatusLine()
 			end
@@ -475,13 +675,13 @@ function WheelMenu.start()
 	end
 	closeButton.Activated:Connect(close)
 
-	spinButton.Activated:Connect(function()
+	local function requestSpin(source: GuiObject)
 		if spinning or waiting then
 			return
 		end
-		UiKit.pop(spinButton)
+		UiKit.pop(source)
 		waiting = true
-		winLabel.Visible = false
+		winBanner.Visible = false
 		updateButton()
 		spinWheel:FireServer(current.free > 0)
 		-- No answer (e.g. feature switched off on the server): free the button again.
@@ -491,13 +691,20 @@ function WheelMenu.start()
 				updateButton()
 			end
 		end)
+	end
+	spinButton.Activated:Connect(function()
+		requestSpin(spinButton)
+	end)
+	hubButton.Activated:Connect(function()
+		requestSpin(hubButton)
 	end)
 
 	local function celebrate(fieldIndex: number, rewards: { Reward })
 		local field = GameConfig.luckyWheel.fields[fieldIndex]
-		local text = Lang.t("wheel.won", { rewards = UiKit.rewardsText(rewards) })
-		if field and field.jackpot then
-			text = `{Lang.t("wheel.jackpot")}\n{UiKit.rewardsText(rewards)}`
+		local jackpot = field ~= nil and field.jackpot
+		winTitle.Text = if jackpot then `⭐ {Lang.t("wheel.jackpot")} ⭐` else Lang.t("wheel.winTitle")
+		winLabel.Text = `+{UiKit.rewardsText(rewards)}`
+		if jackpot then
 			Sounds.play("Rebirth")
 			if Settings.screenFlashes() then
 				flash.BackgroundTransparency = 0.3
@@ -505,13 +712,13 @@ function WheelMenu.start()
 			end
 		end
 		Sounds.play("WheelWin")
-		winLabel.Text = text
-		winLabel.Visible = true
-		UiKit.pop(winLabel, 0.5)
+		winBanner.Visible = true
+		UiKit.pop(winBanner, 0.5)
+		confetti(if jackpot then 60 else 24)
 		showMessage(Lang.t("wheel.won", { rewards = UiKit.rewardsText(rewards) }), Color3.fromRGB(40, 150, 60))
 		task.delay(3, function()
 			if not spinning then
-				winLabel.Visible = false
+				winBanner.Visible = false
 			end
 		end)
 	end
