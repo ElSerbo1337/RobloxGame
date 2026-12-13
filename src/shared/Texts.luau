@@ -994,7 +994,15 @@ function Texts.format(language: Language, key: string, params: Params?): string
 	return (
 		string.gsub(text, "{(%w+)}", function(name: string): string?
 			local value = params[name]
-			return if value == nil then nil else tostring(value)
+			if value == nil then
+				return nil
+			end
+			-- Whole numbers from 1.000 on with separators, from a million on short
+			-- ("2,8 Mrd" / "2.8B", #118); small numbers and decimals stay as they are.
+			if type(value) == "number" and value >= 1000 and value == math.floor(value) then
+				return Texts.shortNumber(language, value)
+			end
+			return tostring(value)
 		end)
 	)
 end

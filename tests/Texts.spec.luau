@@ -224,3 +224,26 @@ describe("Texts.render (3D signs, #71)", function()
 		expect(missing).toEqual({})
 	end)
 end)
+
+describe("numbers in text placeholders (#118)", function()
+	it("shortens big whole numbers and adds separators", function()
+		expect(Texts.format("de", "egg.openOneCoins", { price = 2800000000 })).toBe(
+			Texts.format("de", "egg.openOneCoins", { price = "2,8 Mrd" })
+		)
+		expect(Texts.format("en", "egg.openOneCoins", { price = 2800000000 })).toBe(
+			Texts.format("en", "egg.openOneCoins", { price = "2.8B" })
+		)
+		expect(Texts.format("de", "egg.openOneCoins", { price = 12500 })).toBe(
+			Texts.format("de", "egg.openOneCoins", { price = "12.500" })
+		)
+	end)
+
+	it("keeps small numbers and decimals unchanged", function()
+		expect(Texts.format("de", "egg.openOneCoins", { price = 25 })).toBe(
+			Texts.format("de", "egg.openOneCoins", { price = "25" })
+		)
+		expect(Texts.format("de", "egg.openOneCoins", { price = 1.5 })).toBe(
+			Texts.format("de", "egg.openOneCoins", { price = "1.5" })
+		)
+	end)
+end)
