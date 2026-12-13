@@ -24,6 +24,11 @@ local GEM = Color3.fromRGB(60, 230, 255)
 local FULL = Color3.fromRGB(230, 70, 50)
 local ON = Color3.fromRGB(110, 200, 90)
 local OFF = Color3.fromRGB(190, 180, 170)
+-- Pizza bar: icon left, track right of it (design px; the track is the bar height - 16).
+local TRACK_LEFT = 52
+local TRACK_HEIGHT = 32
+local FILL = ColorSequence.new(Color3.fromRGB(255, 200, 80), Color3.fromRGB(235, 125, 35))
+local FULL_FILL = ColorSequence.new(Color3.fromRGB(255, 120, 95), Color3.fromRGB(205, 50, 40))
 
 -- Notify kinds with a fixed text (Texts key "notify.<kind>").
 local MESSAGE_KINDS = {
@@ -156,17 +161,55 @@ function Hud.start(): GuiObject
 	stroke(pizza)
 	pizza.Parent = currency
 
+	-- Pizza icon on the left (like the coin and gem), a sunken track with a glossy fill on
+	-- the right. The fill is hidden at 0 and never narrower than it is tall, so its round
+	-- ends never shrink to a lone dot.
+	local pizzaIcon = UiKit.pizzaIcon(pizza, 40)
+	pizzaIcon.Position = UDim2.fromOffset(6, 4)
+	pizzaIcon.ZIndex = 3
+
+	local track = Instance.new("Frame")
+	track.Name = "Track"
+	track.Position = UDim2.fromOffset(TRACK_LEFT, 8)
+	track.Size = UDim2.new(1, -TRACK_LEFT - 8, 1, -16)
+	track.BackgroundColor3 = Color3.fromRGB(225, 205, 180)
+	corner(track, 16)
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Thickness = 2
+	trackStroke.Color = Color3.fromRGB(170, 130, 95)
+	trackStroke.Parent = track
+	track.Parent = pizza
+
 	local bar = Instance.new("Frame")
 	bar.Name = "Bar"
-	bar.Position = UDim2.fromOffset(6, 6)
-	bar.Size = UDim2.new(0, 0, 1, -12)
-	bar.BackgroundColor3 = Color3.fromRGB(240, 160, 60)
-	corner(bar, 18)
-	bar.Parent = pizza
+	bar.Size = UDim2.fromScale(0, 1)
+	bar.BackgroundColor3 = Color3.new(1, 1, 1)
+	bar.Visible = false
+	corner(bar, 16)
+	local minWidth = Instance.new("UISizeConstraint")
+	minWidth.MinSize = Vector2.new(TRACK_HEIGHT, 0)
+	minWidth.Parent = bar
+	local barGradient = Instance.new("UIGradient")
+	barGradient.Rotation = 90
+	barGradient.Parent = bar
+	bar.Parent = track
 
-	local pizzaText = label(pizza, Lang.t("hud.pizza", { count = 0, capacity = 2 }))
-	pizzaText.Position = UDim2.fromOffset(12, 7)
-	pizzaText.Size = UDim2.new(1, -24, 1, -14)
+	local shine = Instance.new("Frame")
+	shine.Name = "Shine"
+	shine.AnchorPoint = Vector2.new(0.5, 0)
+	shine.Position = UDim2.new(0.5, 0, 0, 4)
+	shine.Size = UDim2.new(1, -14, 0, 6)
+	shine.BackgroundColor3 = Color3.new(1, 1, 1)
+	shine.BackgroundTransparency = 0.55
+	corner(shine, 3)
+	shine.Parent = bar
+
+	local pizzaText = label(track, Lang.t("hud.pizza", { count = 0, capacity = 2 }))
+	pizzaText.Position = UDim2.fromOffset(8, 3)
+	pizzaText.Size = UDim2.new(1, -16, 1, -6)
+	pizzaText.TextColor3 = CREAM
+	pizzaText.TextStrokeColor3 = DARK
+	pizzaText.TextStrokeTransparency = 0
 	pizzaText.ZIndex = 2
 
 	-- Auto-collect switch (bottom center). Big for thumbs.
@@ -247,10 +290,10 @@ function Hud.start(): GuiObject
 		local capacity = (player:GetAttribute("PizzaCapacity") :: number?) or 1
 		local isFull = count >= capacity
 		pizzaText.Text = Lang.t(if isFull then "hud.pizzaFull" else "hud.pizza", { count = count, capacity = capacity })
-		bar.BackgroundColor3 = if isFull then FULL else Color3.fromRGB(240, 160, 60)
-		TweenService:Create(bar, TweenInfo.new(0.2), {
-			Size = UDim2.new(math.clamp(count / capacity, 0, 1), -12 * math.clamp(count / capacity, 0, 1), 1, -12),
-		}):Play()
+		barGradient.Color = if isFull then FULL_FILL else FILL
+		local fraction = math.clamp(count / capacity, 0, 1)
+		bar.Visible = count > 0
+		TweenService:Create(bar, TweenInfo.new(0.2), { Size = UDim2.fromScale(fraction, 1) }):Play()
 	end
 
 	local function updateAutoCollect()

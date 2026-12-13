@@ -639,4 +639,48 @@ function UiKit.gemIcon(parent: Instance?, size: number): Frame
 	return holder
 end
 
+local CRUST = Color3.fromRGB(232, 168, 82)
+local CRUST_DARK = Color3.fromRGB(190, 120, 50)
+local SAUCE = Color3.fromRGB(214, 62, 40)
+local CHEESE = Color3.fromRGB(255, 214, 90)
+local CHEESE_LIGHT = Color3.fromRGB(255, 240, 160)
+local PEPPERONI = Color3.fromRGB(178, 40, 36)
+
+-- A whole pizza seen from above (crust, sauce rim, cheese, pepperoni), `size` px square
+-- (transparent holder), drawn like the coin and gem icons.
+function UiKit.pizzaIcon(parent: Instance?, size: number): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = "PizzaIcon"
+	holder.Size = UDim2.fromOffset(size, size)
+	holder.BackgroundTransparency = 1
+
+	local crust = iconPart(holder, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1))
+	round(crust)
+	gradient(crust, { { at = 0, color = CRUST }, { at = 1, color = CRUST_DARK } }, 60)
+	UiKit.stroke(crust, math.max(2, math.floor(size / 16)))
+
+	local sauce = iconPart(crust, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.5, 0.5), SAUCE)
+	round(sauce)
+
+	local cheese = iconPart(sauce, UDim2.fromScale(0.88, 0.88), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1))
+	round(cheese)
+	gradient(cheese, { { at = 0, color = CHEESE_LIGHT }, { at = 1, color = CHEESE } }, 60)
+
+	for _, spot in
+		{
+			Vector2.new(0.32, 0.36),
+			Vector2.new(0.66, 0.32),
+			Vector2.new(0.5, 0.58),
+			Vector2.new(0.3, 0.7),
+			Vector2.new(0.72, 0.68),
+		}
+	do
+		local slice = iconPart(cheese, UDim2.fromScale(0.24, 0.24), UDim2.fromScale(spot.X, spot.Y), PEPPERONI)
+		round(slice)
+	end
+
+	holder.Parent = parent
+	return holder
+end
+
 return UiKit
