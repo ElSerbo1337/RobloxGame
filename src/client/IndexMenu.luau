@@ -450,6 +450,8 @@ function IndexMenu.start()
 		UiKit.pop(panel)
 	end
 	closeButton.Activated:Connect(close)
+
+	gui.Parent = player:WaitForChild("PlayerGui")
 end
 
 return IndexMenu
