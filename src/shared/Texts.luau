@@ -510,6 +510,8 @@ Texts.strings = {
 	["side.wheelFree"] = { de = "Gratis!", en = "Free!" },
 	["wheel.title"] = { de = "🎡 Glücksrad", en = "🎡 Lucky wheel" },
 	["wheel.hub"] = { de = "DREH!", en = "SPIN!" },
+	["wheel.sliceMinutes"] = { de = "{minutes} Min", en = "{minutes} min" },
+	["wheel.sliceAmount"] = { de = "×{amount}", en = "×{amount}" },
 	["wheel.prizes"] = { de = "Gewinne", en = "Prizes" },
 	["wheel.winTitle"] = { de = "Gewonnen!", en = "You won!" },
 	["wheel.spinFree"] = { de = "Gratis drehen!", en = "Spin for free!" },

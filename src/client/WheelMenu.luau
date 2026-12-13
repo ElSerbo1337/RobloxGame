@@ -3,9 +3,8 @@
 -- * Side bar tile "Glücksrad" (#75, order 80) with a red dot and the caption "Gratis!"
 --   while a free spin is left today.
 -- * Menu (from anywhere, also from the 3D wheel's prompt/click on the spawn island): a live
---   3D view of the wheel (ViewportFrame with a copy of the world wheel, labels drawn on
---   top), the fields with reward and chance, today's free spins / time to the play time
---   bonus spin, and the spin button ("Gratis drehen!" or the gem price).
+--   wheel drawn in the menu (coloured slices with icon and amount, #118),
+--   the fields with reward and chance, today's free spins / time to the bonus spin, and the spin button ("Gratis drehen!" or the gem price).
 -- * Spinning only sends the wish SpinWheel(expectFree); the server draws the field and
 --   answers WheelResult. Then the wheel in the menu and the 3D wheel (only for this player)
 --   turn onto that field with ticks, the lights blink faster, and the win is shown at the end.
@@ -46,10 +45,6 @@ local PURPLE = Color3.fromRGB(150, 70, 210)
 local PURPLE_DARK = Color3.fromRGB(105, 45, 160)
 local SPIN_SECONDS = 4.5
 local TURNS = 4
--- Camera distance and field of view of the menu view; labels sit at 62 % of the radius.
-local CAMERA_DISTANCE = 20
-local CAMERA_FOV = 40
-local LABEL_RADIUS = 5 * 0.62
 
 type Reward = { kind: string, amount: number, potionId: string? }
 type Field = { id: string, jackpot: boolean, chance: number, rewards: { Reward } }
@@ -108,6 +103,19 @@ local function fieldLabel(index: number): string
 		text = Lang.t("sign.wheelPotions", { amount = reward.amount })
 	end
 	return `{fieldIcon(index)} {text}`
+end
+
+-- Short amount for the slice: "5 Min", "10", "2", "JACKPOT".
+local function fieldAmount(index: number): string
+	local field = GameConfig.luckyWheel.fields[index]
+	if field.jackpot then
+		return Lang.t("sign.wheelJackpot")
+	end
+	local reward = field.rewards[1]
+	if reward.kind == "Coins" then
+		return Lang.t("wheel.sliceMinutes", { minutes = reward.minutes })
+	end
+	return Lang.t("wheel.sliceAmount", { amount = reward.amount })
 end
 
 local function circle(target: GuiObject)
@@ -228,34 +236,67 @@ function WheelMenu.start()
 		bulbs[index] = bulb
 	end
 
-	-- Live 3D view of the wheel (copy of the world wheel, filled once it exists).
-	local view = Instance.new("ViewportFrame")
-	view.Name = "Wheel"
-	view.Position = UDim2.fromOffset(RING, RING)
-	view.Size = UDim2.fromOffset(VIEW_SIZE, VIEW_SIZE)
-	view.BackgroundColor3 = Color3.fromRGB(255, 244, 220)
-	view.Ambient = Color3.fromRGB(200, 200, 200)
-	view.LightColor = Color3.fromRGB(255, 255, 255)
-	view.LightDirection = Vector3.new(0, -0.4, 1)
-	circle(view)
-	view.Parent = stage
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = CAMERA_FOV
-	camera.Parent = view
-	view.CurrentCamera = camera
-	local worldModel = Instance.new("WorldModel")
-	worldModel.Parent = view
-
-	-- Field labels over the view (ViewportFrames do not draw SurfaceGuis).
-	local labels: { TextLabel } = {}
+	-- The wheel disc, drawn in the menu itself (#118: the copy of the 3D wheel did not
+	-- show): one coloured slice per field, dark lines between them, an icon and the amount
+	-- near the rim. A CanvasGroup turns as a whole (Rotation) and clips to a circle.
+	local disc = Instance.new("CanvasGroup")
+	disc.Name = "Disc"
+	disc.Position = UDim2.fromOffset(RING, RING)
+	disc.Size = UDim2.fromOffset(VIEW_SIZE, VIEW_SIZE)
+	disc.BackgroundColor3 = UiKit.CREAM
+	circle(disc)
+	disc.Parent = stage
+	local radius = VIEW_SIZE / 2
+	local function spoke(angleDeg: number, width: number, length: number, color: Color3, z: number)
+		-- A bar from the centre outwards at `angleDeg` (clockwise from the top); a
+		-- GuiObject turns around its own middle, so the middle sits at half the length.
+		local a = math.rad(angleDeg)
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.BorderSizePixel = 0
+		bar.BackgroundColor3 = color
+		bar.Size = UDim2.fromOffset(width, length)
+		bar.Position = UDim2.fromOffset(radius + length / 2 * math.sin(a), radius - length / 2 * math.cos(a))
+		bar.Rotation = angleDeg
+		bar.ZIndex = z
+		bar.Parent = disc
+	end
+	local span = 360 / fieldCount
+	local fillStep = 1.5
+	local fillWidth = math.ceil(2 * radius * math.sin(math.rad(fillStep / 2))) + 3
 	for index = 1, fieldCount do
-		local label = UiKit.label(view, fieldLabel(index))
-		label.AnchorPoint = Vector2.new(0.5, 0.5)
-		label.Size = UDim2.fromOffset(104, 34)
-		label.TextColor3 = UiKit.CREAM
-		label.ZIndex = 2
-		textStroke(label, 2)
-		labels[index] = label
+		local middle = fieldAngle(index)
+		local from = middle - span / 2
+		local steps = math.ceil(span / fillStep)
+		for k = 0, steps do
+			spoke(from + k * span / steps, fillWidth, radius, fieldColor(index), 1)
+		end
+		spoke(from, 4, radius, UiKit.DARK, 2)
+	end
+	-- Inner edge of the ring.
+	local discStroke = UiKit.stroke(disc, 4)
+	discStroke.Color = UiKit.DARK
+
+	-- Icon and amount of each field, near the rim, turned like the field.
+	for index = 1, fieldCount do
+		local a = math.rad(fieldAngle(index))
+		local holder = Instance.new("Frame")
+		holder.BackgroundTransparency = 1
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.Size = UDim2.fromOffset(96, 84)
+		holder.Position = UDim2.fromOffset(radius + radius * 0.66 * math.sin(a), radius - radius * 0.66 * math.cos(a))
+		holder.Rotation = fieldAngle(index)
+		holder.ZIndex = 3
+		holder.Parent = disc
+		local icon = UiKit.label(holder, fieldIcon(index))
+		icon.Size = UDim2.new(1, 0, 0, 42)
+		icon.ZIndex = 3
+		local amount = UiKit.label(holder, fieldAmount(index))
+		amount.Position = UDim2.fromOffset(0, 44)
+		amount.Size = UDim2.new(1, 0, 0, 32)
+		amount.TextColor3 = UiKit.CREAM
+		amount.ZIndex = 3
+		textStroke(amount, 2.5)
 	end
 
 	local pointer = UiKit.label(stage, "▼")
@@ -445,13 +486,10 @@ function WheelMenu.start()
 	local spinning = false
 	local waiting = false
 
-	-- The world wheel (built by the server on the spawn island) and its copy in the view.
+	-- The world wheel (built by the server on the spawn island); it turns with the menu disc.
 	local worldDisc: Model? = nil
 	local worldDiscPivot: CFrame? = nil
 	local worldLights: { BasePart } = {}
-	local viewDisc: Model? = nil
-	local viewDiscPivot: CFrame? = nil
-	local viewLights: { BasePart } = {}
 
 	local function lightsOf(model: Instance): { BasePart }
 		local out = {}
@@ -469,45 +507,20 @@ function WheelMenu.start()
 	local function applyAngle()
 		-- Disc pivot = hub part, whose X axis points to the viewer: turning by -angle about
 		-- it turns the disc clockwise as seen from the front.
-		local rotation = CFrame.Angles(-math.rad(angle), 0, 0)
 		if worldDisc and worldDiscPivot then
-			worldDisc:PivotTo(worldDiscPivot * rotation)
+			worldDisc:PivotTo(worldDiscPivot * CFrame.Angles(-math.rad(angle), 0, 0))
 		end
-		if viewDisc and viewDiscPivot then
-			viewDisc:PivotTo(viewDiscPivot * rotation)
-		end
-		local half = VIEW_SIZE / 2
-		local radius = LABEL_RADIUS / (CAMERA_DISTANCE * math.tan(math.rad(CAMERA_FOV / 2))) * half
-		for index, label in labels do
-			local a = math.rad(fieldAngle(index) + angle)
-			label.Position = UDim2.fromOffset(half + radius * math.sin(a), half - radius * math.cos(a))
-			label.Rotation = math.deg(a)
-		end
+		disc.Rotation = angle
 	end
 
 	local function attachWheel(model: Model)
-		local disc = model:WaitForChild("Disc", 10)
-		if not (disc and disc:IsA("Model")) then
+		local found = model:WaitForChild("Disc", 10)
+		if not (found and found:IsA("Model")) then
 			return
 		end
-		worldDisc = disc
-		worldDiscPivot = disc:GetPivot()
+		worldDisc = found
+		worldDiscPivot = found:GetPivot()
 		worldLights = lightsOf(model)
-		-- Copy for the menu view.
-		local copy = model:Clone()
-		for _, item in copy:GetDescendants() do
-			if item:IsA("ProximityPrompt") or item:IsA("ClickDetector") or item:IsA("SurfaceGui") then
-				item:Destroy()
-			end
-		end
-		copy.Parent = worldModel
-		local copyDisc = copy:FindFirstChild("Disc") :: Model?
-		viewDisc = copyDisc
-		viewDiscPivot = if copyDisc then copyDisc:GetPivot() else nil
-		viewLights = lightsOf(copy)
-		local hub = worldDiscPivot :: CFrame
-		-- Hub part's X axis points to the front (towards the viewer).
-		camera.CFrame = CFrame.lookAt(hub.Position + hub.XVector * CAMERA_DISTANCE, hub.Position, Vector3.yAxis)
 		applyAngle()
 		-- Click on the 3D wheel opens the menu.
 		for _, item in model:GetDescendants() do
@@ -638,7 +651,7 @@ function WheelMenu.start()
 		if now - lastLight >= interval then
 			lastLight = now
 			lightStep += 1
-			for _, lights in { worldLights, viewLights } do
+			for _, lights in { worldLights } do
 				for index, light in lights do
 					local on = if spinning then (index + lightStep) % 4 == 0 else (index + lightStep) % 2 == 0
 					light.Color = if on then UiKit.COIN else UiKit.CREAM
