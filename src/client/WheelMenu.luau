@@ -380,7 +380,7 @@ function WheelMenu.start()
 	end
 
 	-- Free spin tickets (filled = still free today) and the status line.
-	local ticketY = HEADER_HEIGHT + 52 + 4 * (CARD_HEIGHT + 8) + 6
+	local ticketY = HEADER_HEIGHT + 52 + 4 * (CARD_HEIGHT + 8) + 2
 	local tickets = Instance.new("Frame")
 	tickets.Name = "Tickets"
 	tickets.BackgroundTransparency = 1
@@ -396,16 +396,16 @@ function WheelMenu.start()
 
 	local hintColor = Color3.fromRGB(110, 80, 55)
 	local status = UiKit.label(panel, "")
-	status.Position = UDim2.fromOffset(rightX, ticketY + 36)
-	status.Size = UDim2.new(1, rightWidth, 0, 30)
+	status.Position = UDim2.fromOffset(rightX, ticketY + 30)
+	status.Size = UDim2.new(1, rightWidth, 0, 26)
 	status.TextXAlignment = Enum.TextXAlignment.Left
 	status.TextColor3 = hintColor
 
 	local spinButton = UiKit.button(panel, "", UiKit.GREEN)
 	spinButton.Name = "Spin"
 	spinButton.AnchorPoint = Vector2.new(0, 1)
-	spinButton.Position = UDim2.new(0, rightX, 1, -20)
-	spinButton.Size = UDim2.new(1, rightWidth, 0, 70)
+	spinButton.Position = UDim2.new(0, rightX, 1, -16)
+	spinButton.Size = UDim2.new(1, rightWidth, 0, 60)
 	local priceIcon = Instance.new("Frame")
 	priceIcon.BackgroundTransparency = 1
 	priceIcon.AnchorPoint = Vector2.new(1, 0.5)

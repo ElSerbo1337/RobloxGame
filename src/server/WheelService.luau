@@ -76,6 +76,10 @@ end
 function WheelService.build(anchor: BasePart): Model
 	local model = Instance.new("Model")
 	model.Name = "LuckyWheel"
+	-- The wheel menu clones this model into its 3D view right after joining; with streaming
+	-- its parts had not arrived yet and the menu wheel stayed empty. Persistent models are
+	-- always sent whole.
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	local base = anchor.CFrame
 	local hub = base * CFrame.new(0, HUB_HEIGHT, 0)
 
